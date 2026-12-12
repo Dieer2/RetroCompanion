@@ -7,6 +7,13 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-12", title="Version 0.12", items=[
+        "The battle window now also shows in the last fight, against the Dragonlord's true form. Until now it "
+        "stayed empty there, because the game draws that one enemy in a different way",
+        "Every battle tells the worst the enemy can do in one turn, and warns when your HP is at or below it",
+        "In the last fight the window gives the plan: when to cast HEALMORE, about how many hits and heals "
+        "are left, and whether your MP is enough for them",
+    ]),
     dict(date="2026-11-15", title="Version 0.11.1", items=[
         "Last save: the library and the overlay tell which RetroArch save state slot you saved to last and "
         "when, and when you last saved inside the game. A save you make while playing also goes into the "

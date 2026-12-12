@@ -484,4 +484,29 @@ assert App.save_text([(7, time.time())]).startswith("Slot 7 · ") and App.save_t
 assert App.save_text([]) == "" and P.final_step == "dlord" and P.playthrough({}) is None
 assert P.playthrough({"runs": {"aa-1": {"time": 4000.0, "deaths": 0}}, "last_run": "aa-1"}) == 4000.0
 print("save states and play time OK")
+# the last fight: the true form is drawn from CHR bank 0, and it is still a battle
+hero = dict(map=6, level=19, hp=130, maxhp=130, mp=115, maxmp=115, atk=127, dfn=91, equip=0xFF, spells=0xFF, mods=0x03)
+g = G(en_id=39, en_hp=130, en_stats=EN[39], chr=0, **hero)
+assert g.in_battle and g.armor == 7 and "HEALMORE" in g.spells
+assert not G(en_id=39, en_hp=130, en_stats=EN[39], chr=0, **dict(hero, map=1)).in_battle       # only on his floor
+assert not G(en_id=39, en_hp=130, en_stats=EN[39], chr=0, story=0x04, **hero).in_battle        # and while he lives
+assert not G(en_id=39, en_hp=130, en_stats=EN[39], chr=2, **hero).in_battle
+assert not G(en_id=5, en_hp=10, en_stats=EN[5], chr=0, **hero).in_battle
+assert G(en_id=38, en_hp=90, en_stats=EN[38], chr=3, **hero).in_battle
+P._fight = None; b = P.view(g, Ctx(P.steps[0], 0, False))["battle"]; text = " | ".join(b["lines"])
+assert b["title"] == "DRAGONLORD (TRUE FORM)   HP 130 / 130" and "Your hit: 6-13" in text, text
+assert "strong fire breath 50% (42-48 damage in your armor)" in text and "Worst it can do in one turn: 48" in text
+assert "HEALMORE when your HP is 48 or lower" in text and "more hits and" in text and "your MP is enough for 11" in text
+assert b["short"] == "you hit 6-13 \u00b7 it hits up to 48", b["short"]
+low = G(en_id=39, en_hp=60, en_stats=EN[39], chr=0, **dict(hero, hp=40, mp=20))
+text = " | ".join(P.view(low, Ctx(P.steps[0], 0, False))["battle"]["lines"])
+assert "your HP is 40: heal now" in text and "too few" in text, text
+bare = G(en_id=39, en_hp=130, en_stats=EN[39], chr=0, **dict(hero, equip=0xE3, mods=0))
+text = " | ".join(P.view(bare, Ctx(P.steps[0], 0, False))["battle"]["lines"])
+assert "Worst it can do in one turn: 72" in text and "fire does 65-72" in text and "do not know HEALMORE" in text, text
+assert "true form follows at once" in " ".join(P.view(G(en_id=38, en_hp=90, en_stats=EN[38], chr=3, **hero),
+                                                         Ctx(P.steps[0], 0, False))["battle"]["lines"])
+assert DW.heals_needed(130, 130, 10, 40) == 8 and DW.heals_needed(100, 10, 10, 40) == 0 and DW.heals_needed(50, 50, 10, 95) is None
+P._fight = None
+print("the last fight OK")
 print("ALL OK")

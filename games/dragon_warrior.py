@@ -174,7 +174,18 @@ CODE_FACTS = [
     (0xED00, "C91C D010", "fire: two thirds in Erdrick's Armor only"),
     (0xECB2, "2907 18 6914", "an enemy's HEAL: 20 to 27 HP"),
     (0xECDA, "290F 18 6955", "an enemy's HEALMORE: 85 to 100 HP"),
+    # the last fight
+    (0xE615, "A5E0 C926 F036 C927 F032", "no excellent move against either form of the Dragonlord"),
+    (0xE99E, "A5E0 C926 D00D", "the Dragonlord's first form beaten: wait 80 frames, then..."),
+    (0xE9AC, "A927 4CDFE4", "...the fight with the true form starts at once"),
+    (0xE583, "A5E0 C927 D009", "the true form: its own opening text, then..."),
+    (0xE58D, "AD0201 D028", "...its HP is the base HP, with no random part"),
+    (0xE44F, "A5E0 C927 D008 A900 85E0 00 0207", "the true form is drawn by its own routine in bank 0"),
+    (0xFCA8, "48 A900 F003", "which loads CHR bank 0 where a battle has bank 3"),
 ]
+
+
+EN_DRAGONLORD, EN_TRUE_FORM = 0x26, 0x27
 
 
 def code_facts(rom):
@@ -509,9 +520,13 @@ STEPS = [
     dict(id="dlord", ch="8 · Charlock", title="The Dragonlord", rec=20,
          target=("Charlock Castle", 48, 48), goal=("tile", 0x06, 17, 24),
          lines=["Before you go: save, full HP/MP, a few Herbs. Erdrick's Sword + Armor + Silver Shield.",
-                "Answer NO to his offer! First form: weak.",
-                "True form (dragon): only FIGHT and HEALMORE. SLEEP, STOPSPELL and HURT almost never work on him. "
-                "Heal as soon as your HP drops below about 50."]),
+                "Answer NO to his offer! First form: weak, but the true form follows at once, with the HP and "
+                "MP you have left. Do not spend MP on HURTMORE.",
+                "True form (dragon): only FIGHT and HEALMORE. SLEEP, STOPSPELL, HURT and HURTMORE work 1 time in 16, "
+                "and there are no excellent moves.",
+                "He breathes fire on half of his turns: 42-48 damage in Erdrick's Armor, 65-72 without. "
+                "Cast HEALMORE whenever your HP is 48 or lower; the battle window counts the hits and heals left.",
+                "If your hits are small, level up first: his defense is high, so every point of strength counts."]),
     dict(id="ending", ch="8 · Charlock", title="Back to Tantegel: the end",
          target=("Tantegel", 43, 43), goal=("tile", 0x05, 3, 4),
          lines=["You hold the Ball of Light. Return to Tantegel Castle and talk to the king.", "Congratulations!"]),
@@ -572,7 +587,12 @@ class Game:
             return False
         match = DATA is not None and self.en_stats == DATA["en"][self.en_id]
         if self.chr is not None:
-            return self.chr == 3 and (match or DATA is None)
+            # The Dragonlord's true form is drawn on the background from CHR bank 0, which the game
+            # puts in both halves for that one fight ($E455 -> bank 0 $BB14/$BB17 -> $FCA8), so the
+            # bank reads 0 there, not 3. Only on his floor, and only until he is dead.
+            final = (self.en_id == EN_TRUE_FORM and self.map == 0x06 and self.chr == 0
+                     and not self.story & 0x04)
+            return (self.chr == 3 or final) and (match or DATA is None)
         return match and self.en_hp > 0
 
     def flags(self):
@@ -1113,7 +1133,59 @@ def battle_lines(g, max_seen):
         st.append("YOUR spells are blocked")
     if st:
         lines.append(" · ".join(st))
+    worst = worst_turn(g)
+    lines.append("Worst it can do in one turn: %d%s" % (
+        worst, " · your HP is %d: heal now" % g.hp if 0 < g.hp <= worst and g.en_hp > 0 else ""))
+    lines += boss_lines(g, worst, (lo + hi) / 2.0)
     return lines
+
+
+def worst_turn(g):
+    """The most HP one enemy turn can take: its hardest hit or its attack spell, in the armor worn."""
+    worst = enemy_damage(g.en_stats[0], g.dfn)[1]
+    lo = g.en_stats[3] & 15
+    if lo & 3:
+        low, high, eased = EN_DAMAGE[("HURT", "HURTMORE", "fire breath", "strong fire breath")[lo >> 2]]
+        worst = max(worst, high // 3 * 2 if g.armor in eased else high)
+    return worst
+
+
+def heals_needed(hp, en_hp, hit, per_turn, heal=92.5):
+    """About how many HEALMOREs (85 to 100 HP) the rest of a fight costs: `hit` is the hero's average
+    damage, `per_turn` what the enemy takes off on average. None when healing cannot keep up."""
+    if hit <= 0 or heal <= per_turn:
+        return None
+    turns = -(-en_hp // hit)
+    return max(0, int(-(-(turns * per_turn - (hp - 1)) // (heal - per_turn))))
+
+
+def boss_lines(g, worst, hit):
+    """The plan for the two forms of the Dragonlord, from the rules in CODE_FACTS and the live figures."""
+    if g.en_id == EN_DRAGONLORD:
+        return ["No excellent moves here. When he falls the true form follows at once, with the HP and MP "
+                "you have left: keep both high, and do not spend MP on HURTMORE."]
+    if g.en_id != EN_TRUE_FORM or g.en_hp <= 0:
+        return []
+    out = ["Plan: FIGHT every turn, HEALMORE when your HP is %d or lower. Nothing else works: "
+           "no excellent moves, and your spells almost never land." % worst]
+    if g.armor != 7:
+        out.append("Without Erdrick's Armor his fire does %d-%d." % EN_DAMAGE["strong fire breath"][:2])
+    if "HEALMORE" not in g.spells:
+        out.append("You do not know HEALMORE (level 17): a Herb restores 23 to 30, less than he takes a turn.")
+        return out
+    cost = (DATA["cost"] if DATA else [4, 2, 2, 3, 2, 6, 8, 2, 10, 5])[SPELL_ORDER.index("HEALMORE")]
+    elo, ehi = enemy_damage(g.en_stats[0], g.dfn)
+    fire = EN_DAMAGE["strong fire breath"]
+    flo, fhi = (fire[0] // 3 * 2, fire[1] // 3 * 2) if g.armor in fire[2] else fire[:2]
+    per_turn = ((elo + ehi) / 2.0 + (flo + fhi) / 2.0) / 2          # he breathes fire half of his turns
+    need = heals_needed(g.hp, g.en_hp, hit, per_turn)
+    have = g.mp // cost
+    if need is None:
+        out.append("He takes about %d HP a turn, more than HEALMORE gives back." % round(per_turn))
+    else:
+        out.append("About %d more hits and %d HEALMORE to go · your MP is enough for %d%s" % (
+            -(-g.en_hp // hit), need, have, "" if have >= need else ": too few, it will be close"))
+    return out
 
 
 
@@ -1548,6 +1620,9 @@ class DragonWarrior(GamePlugin):
             if g.en_stats:
                 v["battle"]["short"] = "you hit %d-%d · it hits %d-%d" % (
                     hero_damage(g.atk, g.en_stats[1]) + enemy_damage(g.en_stats[0], g.dfn))
+                if worst_turn(g) > enemy_damage(g.en_stats[0], g.dfn)[1]:      # its spell or fire is worse
+                    v["battle"]["short"] = "you hit %d-%d · it hits up to %d" % (
+                        hero_damage(g.atk, g.en_stats[1]) + (worst_turn(g),))
         else:
             self._fight = None
         W = self.world
