@@ -16,7 +16,9 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="alternate" type="application/rss+xml" title="What's new in Retro Companion" href="/feed.xml">
 <link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "Twelve things the code of Dragon Warrior says about how the game works", "description": "What happens when you die, why level 30 stops at 65,535, how damage is worked out, what every spell and item does in numbers, and other rules of Dragon Warrior read from the game's own code.", "datePublished": "2026-11-13", "image": "https://retro.dieergames.hu/img/share.png", "mainEntityOfPage": "https://retro.dieergames.hu/guides/dragon-warrior-game-code-facts", "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": {"@type": "VideoGame", "name": "Dragon Warrior"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Guides", "item": "https://retro.dieergames.hu/guides"}, {"@type": "ListItem", "position": 2, "name": "Dragon Warrior", "item": "https://retro.dieergames.hu/games/dragon-warrior"}, {"@type": "ListItem", "position": 3, "name": "Twelve things the code of Dragon Warrior says about how the game works", "item": "https://retro.dieergames.hu/guides/dragon-warrior-game-code-facts"}]}]}</script>
 </head>
 <body>
 <header class="bar">
@@ -24,7 +26,7 @@
   <nav><a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
 </header>
 <main class="doc article">
-  <p class="crumb"><a href="/guides">Guides</a> · Dragon Warrior</p>
+  <p class="crumb"><a href="/guides">Guides</a> · <a href="/games/dragon-warrior">Dragon Warrior</a></p>
   <h1>Twelve things the code of Dragon Warrior says about how the game works</h1>
   <p>Retro Companion follows a game by reading its memory. To build that for Dragon Warrior, the game's code had to be read first. Some of what it says settles old questions that guides answer in different ways. Everything below is from Dragon Warrior (USA) on the NES. Addresses are given for readers who want to check them.</p>
   <h2>1. Dying costs half your gold, and the princess</h2>
@@ -86,7 +88,7 @@
   <p>The maps are packed two ways. Maps with a number below 12 use four bits for each tile. Maps from 12 up use three bits. The dungeon tile set starts only at map 15, so the cellar of Tantegel and the two shrines, maps 12 to 14, are three-bit maps drawn with the town tiles.</p>
   <h2>Sources</h2>
   <p>The addresses refer to the code of Dragon Warrior (USA), first release. The memory locations agree with the public RAM map of the game's disassembly by nmikstas. The routines for spells, items and armor were found with the same disassembly, and their bytes were then read from the cartridge. The enemy numbers were read from the cartridge. <a href="/">Retro Companion</a> uses these same rules to show enemy stats and your damage range during a fight.</p>
-  <h2>More guides</h2>
+  <h2>More Dragon Warrior guides</h2>
   <ul class="more">
     <li><a href="/guides/dragon-warrior-walkthrough">Dragon Warrior walkthrough: the whole game in 32 steps</a></li>
     <li><a href="/guides/dragon-warrior-hidden-items">Where the hidden items are in Dragon Warrior</a></li>

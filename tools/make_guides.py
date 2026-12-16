@@ -2,16 +2,18 @@
 
     python tools/make_guides.py
 
-Writes site/guides.html (the list), site/guides/<name>.html (one per article) and
+Writes site/guides.html (the list), site/guides/<name>.html (one per article), site/games/<name>.html
+(one per supported game, from docs/games/*.md), site/news.html, site/feed.xml, site/ideas.html and
 site/sitemap.xml. Standard library only. An article starts with "title:", "description:"
 and "date:" lines, then a blank line, then a small subset of Markdown: "## " headings,
-paragraphs, "- " and "1. " lists, tables with | and [text](address) links.
+"### " questions, paragraphs, "- " and "1. " lists, tables with | and [text](address) links.
 
 A line that starts with "::" places a figure or an interactive tool (see BLOCKS). The
 figures are drawn here from the plugin's own numbers; the tools are run by site/guides.js.
 Coordinates such as (9, 6) and code addresses such as $EDBB are set in mono: the site's
 signature detail (see companion/theme.py).
 """
+import datetime
 import glob
 import html
 import json
@@ -22,11 +24,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import games.dragon_warrior as DW       # noqa: E402  (only constants: no ROM data is read or written)
+from companion.profile import grade     # noqa: E402
+from games import load_plugins          # noqa: E402
 
 BASE = "https://retro.dieergames.hu"
 MONTHS = ("January February March April May June July August September October November December").split()
 ORDER = ["dragon-warrior-walkthrough", "dragon-warrior-hidden-items", "dragon-warrior-levels-spells",
          "dragon-warrior-shops-prices", "dragon-warrior-game-code-facts", "dragon-warrior-history"]
+GAMES = ["dragon-warrior", "dragon-warrior-2"]      # the order on the site; a game's guides start with its name
 NAV = ('<a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a>'
        '<a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a>')
 COST = dict(zip(DW.SPELL_ORDER, [4, 2, 2, 3, 2, 6, 8, 2, 10, 5]))
@@ -60,7 +65,8 @@ PAGE = """<!doctype html>
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/img/favicon.png">
-<link rel="stylesheet" href="/style.css">
+<link rel="alternate" type="application/rss+xml" title="What's new in Retro Companion" href="/feed.xml">
+<link rel="stylesheet" href="/style.css">{ld}
 </head>
 <body>
 <header class="bar">
@@ -170,7 +176,55 @@ def image_overlay():
             '<figcaption>The overlay at step 9. The line on the map leads to the tile where the Fairy Flute is.</figcaption></figure>')
 
 
-BLOCKS = {"figure xp": fig_xp, "figure world": fig_world, "figure timeline": fig_timeline, "tool xp": tool_xp,
+def image_in_game():
+    return ('<figure class="fig shot"><img src="/img/in-game.png" width="1919" height="1079" loading="lazy" '
+            'alt="Dragon Warrior in RetroArch with the overlay windows around it: the step, the hero, the map with the route and the event log">'
+            '<figcaption>A real game on step 5 of 32.</figcaption></figure>')
+
+
+def achievement_list(plugin):
+    """Every achievement of a game, in its groups. A hidden one stays hidden here too."""
+    out, last = [], None
+    for a in plugin.achievements:
+        if a["group"] != last:
+            out.append(("  </ul>\n" if last else "") + "  <h3>%s</h3>\n  <ul class=\"cups\">" % html.escape(a["group"]))
+            last = a["group"]
+        hidden = a.get("secret")
+        out.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %d points</em></li>' % (
+            grade(a["points"]), "Hidden achievement" if hidden else html.escape(a["title"], quote=False),
+            "Keep playing to find it" if hidden else html.escape(a["text"], quote=False), a["points"]))
+    total = sum(a["points"] for a in plugin.achievements)
+    return "  <p>%d achievements worth %s points. All of them together earn the platinum trophy.</p>\n%s\n  </ul>" % (
+        len(plugin.achievements), "{:,}".format(total), "\n".join(out).lstrip())
+
+
+def game_of(slug):
+    """The site's game a guide belongs to: the longest game name its own name starts with."""
+    return max((g for g in GAMES if slug.startswith(g + "-")), key=len, default=None)
+
+
+def ld(data):
+    """A block of structured data for search engines."""
+    return '\n<script type="application/ld+json">%s</script>' % json.dumps(
+        dict({"@context": "https://schema.org"}, **data), ensure_ascii=False).replace("</", "<\\/")
+
+
+def crumbs(*path):
+    return {"@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i, "name": name, "item": BASE + url} for i, (name, url) in enumerate(path, 1)]}
+
+
+def questions(body):
+    """[(question, answer)] of the "### " headings of a page."""
+    out = []
+    for part in re.split(r"^### ", body, flags=re.M)[1:]:
+        q, _, a = part.partition("\n")
+        a = re.split(r"^#+ ", a, flags=re.M)[0]
+        out.append((q.strip(), re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", " ".join(a.split()))))
+    return out
+
+
+BLOCKS = {"image in-game": image_in_game, "figure xp": fig_xp, "figure world": fig_world, "figure timeline": fig_timeline, "tool xp": tool_xp,
           "tool damage": tool_damage, "tool gold": tool_gold, "tool love": tool_love, "image overlay": image_overlay}
 
 
@@ -197,17 +251,21 @@ def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
-def render(md, steps=False):
+def render(md, steps=False, blocks=None):
     lines, out, i = md.split("\n"), [], 0
+    blocks = dict(BLOCKS, **(blocks or {}))
     while i < len(lines):
         ln = lines[i]
         if not ln.strip():
             i += 1
         elif ln.startswith("::"):
-            out.append("  " + BLOCKS[ln[2:].strip()]())
+            out.append("  " + blocks[ln[2:].strip()]().lstrip())
             i += 1
         elif ln.startswith("## "):
             out.append("  <h2>%s</h2>" % inline(ln[3:].strip()))
+            i += 1
+        elif ln.startswith("### "):
+            out.append("  <h3>%s</h3>" % inline(ln[4:].strip()))
             i += 1
         elif ln.startswith("|"):
             rows = []
@@ -234,11 +292,17 @@ def render(md, steps=False):
             out.append("  <%s%s>\n%s\n  </%s>" % (tag, attr, "\n".join("    <li>%s</li>" % inline(t) for t in items), tag))
         else:
             para = []
-            while i < len(lines) and lines[i].strip() and not re.match(r"^(## |\||- |\d+\. |::)", lines[i]):
+            while i < len(lines) and lines[i].strip() and not re.match(r"^(###? |\||- |\d+\. |::)", lines[i]):
                 para.append(lines[i].strip())
                 i += 1
             out.append("  <p>%s</p>" % inline(" ".join(para)))
     return "\n".join(out)
+
+
+def rss_date(day):
+    y, mo, d = (int(v) for v in day.split("-"))
+    return "%s, %02d %s %d 12:00:00 GMT" % (("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[datetime.date(y, mo, d).weekday()],
+                                            d, MONTHS[mo - 1][:3], y)
 
 
 def load(path):
@@ -288,35 +352,72 @@ def main():
     for path in glob.glob(os.path.join(ROOT, "docs", "guides", "*.md")):
         meta, body = load(path)
         arts.append((os.path.splitext(os.path.basename(path))[0], meta, body))
-    arts.sort(key=lambda a: ORDER.index(a[0]) if a[0] in ORDER else len(ORDER))
-    os.makedirs(os.path.join(ROOT, "site", "guides"), exist_ok=True)
+    arts.sort(key=lambda a: (GAMES.index(game_of(a[0])), ORDER.index(a[0]) if a[0] in ORDER else len(ORDER)))
+    games = {}                          # slug -> (meta, body), only for games that have their page written
+    for slug in GAMES:
+        f = os.path.join(ROOT, "docs", "games", slug + ".md")
+        if os.path.isfile(f):
+            games[slug] = load(f)
+    plugins = {p.id: p for p in load_plugins(user=False)[0]}
+    for d in ("guides", "games"):
+        os.makedirs(os.path.join(ROOT, "site", d), exist_ok=True)
     esc = lambda s: html.escape(s, quote=True)
     data = {"xp": DW.XP_TABLE, "spells": {str(k): v for k, v in DW.SPELLS.items()}, "cost": COST,
             "token": [83, 113], "home": [43, 43]}
     scripts = ('\n<script type="application/json" id="rc-data">%s</script>\n<script src="/guides.js" defer></script>'
                % json.dumps(data, separators=(",", ":")))
     for slug, meta, body in arts:
+        game = game_of(slug)
+        gname = games[game][0]["name"]
         others = "".join('    <li><a href="/guides/%s">%s</a></li>\n' % (s, html.escape(m["title"], quote=False))
-                         for s, m, _ in arts if s != slug)
+                         for s, m, _ in arts if s != slug and game_of(s) == game)
         page = PAGE.format(
             title=esc(meta["title"]), desc=esc(meta["description"]), url="%s/guides/%s" % (BASE, slug), base=BASE,
             ogtype="article", nav=NAV, scripts=scripts,
-            body='  <p class="crumb"><a href="/guides">Guides</a> · Dragon Warrior</p>\n  <h1>%s</h1>\n%s\n'
-                 '  <h2>More guides</h2>\n  <ul class="more">\n%s  </ul>'
-                 % (html.escape(meta["title"], quote=False), render(body, steps=slug.endswith("walkthrough")), others))
+            ld=ld({"@graph": [
+                {"@type": "Article", "headline": meta["title"], "description": meta["description"], "datePublished": meta["date"],
+                 "image": BASE + "/img/share.png", "mainEntityOfPage": "%s/guides/%s" % (BASE, slug),
+                 "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": {"@type": "VideoGame", "name": gname}},
+                crumbs(("Guides", "/guides"), (gname, "/games/" + game), (meta["title"], "/guides/" + slug))]}),
+            body='  <p class="crumb"><a href="/guides">Guides</a> · <a href="/games/%s">%s</a></p>\n  <h1>%s</h1>\n%s\n'
+                 '  <h2>More %s guides</h2>\n  <ul class="more">\n%s  </ul>'
+                 % (game, gname, html.escape(meta["title"], quote=False), render(body, steps=slug.endswith("walkthrough")), gname, others))
         with open(os.path.join(ROOT, "site", "guides", slug + ".html"), "w", encoding="utf-8", newline="\n") as fh:
             fh.write(page)
     row = lambda i, s, m: ('  <a class="guide%s" href="/guides/%s"><span class="mono">%02d</span><span><strong>%s</strong>'
                            '<em>%s</em></span></a>') % (" first" if i == 0 else "", s, i + 1,
                                                          html.escape(m["title"], quote=False), html.escape(m["description"], quote=False))
-    listing = "\n".join(row(i, s, m) for i, (s, m, _) in enumerate(arts))
-    desc = "Guides for Dragon Warrior on the NES: a 32-step walkthrough, hidden items, the level chart, shop prices and the rules read from the game's code."
-    page = PAGE.format(title="Dragon Warrior guides · Retro Companion", desc=esc(desc), url=BASE + "/guides", base=BASE,
-                       ogtype="website", nav=NAV, scripts="",
-                       body='  <h1>Guides</h1>\n  <p class="lead">Written for Dragon Warrior on the NES, the first game Retro Companion supports. '
-                            'The facts come from the game itself.</p>\n  <div class="guide-list">\n' + listing + "\n  </div>")
+    of = lambda game: [(s, m) for s, m, _ in arts if game_of(s) == game]
+    listing = "\n".join('  <h2><a href="/games/%s">%s</a></h2>\n  <div class="guide-list">\n%s\n  </div>' % (
+        g, games[g][0]["name"], "\n".join(row(i, s, m) for i, (s, m) in enumerate(of(g)))) for g in games if of(g))
+    names = " and ".join(games[g][0]["name"] for g in games)
+    desc = "Guides for %s on the NES: walkthroughs, hidden items, level charts, shop prices and the rules read from the games' code." % names
+    page = PAGE.format(title=esc(names) + " guides · Retro Companion", desc=esc(desc), url=BASE + "/guides", base=BASE,
+                       ogtype="website", nav=NAV, scripts="", ld="",
+                       body='  <h1>Guides</h1>\n  <p class="lead">Written for the games Retro Companion supports. '
+                            'The facts come from the games themselves.</p>\n' + listing)
     with open(os.path.join(ROOT, "site", "guides.html"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(page)
+    # one page for each game: what the overlay does in it, its achievements and the usual questions
+    for slug, (meta, body) in games.items():
+        plugin = plugins[meta["game"]]
+        blocks = {"achievements": lambda p=plugin: achievement_list(p),
+                  "guides": lambda g=slug: '<ul class="more">\n%s  </ul>' % "".join(
+                      '    <li><a href="/guides/%s">%s</a></li>\n' % (s, html.escape(m["title"], quote=False)) for s, m in of(g))}
+        faq = questions(body)
+        page = PAGE.format(
+            title=esc(meta["title"]), desc=esc(meta["description"]), url="%s/games/%s" % (BASE, slug), base=BASE,
+            ogtype="website", nav=NAV, scripts="",
+            ld=ld({"@graph": [
+                {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+                                                    for q, a in faq]},
+                crumbs(("Games", "/#games"), (meta["name"], "/games/" + slug))]}),
+            body='  <p class="crumb"><a href="/#games">Games</a> · %s · %s</p>\n  <h1>%s</h1>\n%s\n'
+                 '  <p class="get"><a class="btn" href="/api/download" rel="noopener">Download on GitHub</a> '
+                 '<span class="meta">Windows · free</span></p>' % (
+                     plugin.system, plugin.year, html.escape(meta["name"]), render(body, blocks=blocks)))
+        with open(os.path.join(ROOT, "site", "games", slug + ".html"), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(page)
     # what is new: the same list the program shows (companion/news.py)
     from companion.news import NEWS
     parts = []
@@ -327,21 +428,31 @@ def main():
                         "".join("      <li>%s</li>\n" % html.escape(it, quote=False) for it in n["items"])))
     desc = "What is new in Retro Companion and on its website, with dates: new versions of the program, guides and features."
     page = PAGE.format(title="What's new · Retro Companion", desc=esc(desc), url=BASE + "/news", base=BASE,
-                       ogtype="website", nav=NAV, scripts="",
+                       ogtype="website", nav=NAV, scripts="", ld="",
                        body='  <h1>What\'s new</h1>\n  <p class="lead">New things in the program and on this site, newest first. '
-                            'The program shows the same list in its library window.</p>\n' + "\n".join(parts))
+                            'The program shows the same list in its library window. <a href="/feed.xml">RSS feed</a></p>\n' + "\n".join(parts))
     with open(os.path.join(ROOT, "site", "news.html"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(page)
+    entry = lambda n: ("  <item>\n    <title>%s</title>\n    <link>%s/news</link>\n    <guid isPermaLink=\"false\">%s %s</guid>\n"
+                       "    <pubDate>%s</pubDate>\n    <description>%s</description>\n  </item>\n") % (
+        html.escape(n["title"]), BASE, n["date"], html.escape(n["title"]), rss_date(n["date"]),
+        html.escape("<ul>%s</ul>" % "".join("<li>%s</li>" % html.escape(it, quote=False) for it in n["items"])))
+    with open(os.path.join(ROOT, "site", "feed.xml"), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n'
+                 '  <title>What\'s new in Retro Companion</title>\n  <link>%s/news</link>\n'
+                 '  <atom:link href="%s/feed.xml" rel="self" type="application/rss+xml"/>\n'
+                 '  <description>New versions of the free walkthrough overlay for RetroArch, new games and new guides</description>\n'
+                 '  <language>en</language>\n%s</channel>\n</rss>\n' % (BASE, BASE, "".join(entry(n) for n in NEWS)))
     desc = "Suggest a feature for Retro Companion and vote on the ideas of other players. The most wanted ones are built first."
     page = PAGE.format(title="Ideas · Retro Companion", desc=esc(desc), url=BASE + "/ideas", base=BASE,
-                       ogtype="website", nav=NAV, scripts='\n<script src="/ideas.js" defer></script>', body=IDEAS_BODY)
+                       ogtype="website", nav=NAV, scripts='\n<script src="/ideas.js" defer></script>', ld="", body=IDEAS_BODY)
     with open(os.path.join(ROOT, "site", "ideas.html"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write(page)
-    urls = ["/", "/guides"] + ["/guides/" + s for s, _, _ in arts] + ["/news", "/ideas", "/support", "/privacy"]
+    urls = ["/"] + ["/games/" + g for g in games] + ["/guides"] + ["/guides/" + s for s, _, _ in arts] + ["/news", "/ideas", "/support", "/privacy"]
     with open(os.path.join(ROOT, "site", "sitemap.xml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                  + "".join("  <url><loc>%s%s</loc></url>\n" % (BASE, u) for u in urls) + "</urlset>\n")
-    print("%d guides written" % len(arts))
+    print("%d guides and %d game pages written" % (len(arts), len(games)))
 
 
 if __name__ == "__main__":

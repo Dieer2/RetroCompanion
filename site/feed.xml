@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>What's new in Retro Companion</title>
+  <link>https://retro.dieergames.hu/news</link>
+  <atom:link href="https://retro.dieergames.hu/feed.xml" rel="self" type="application/rss+xml"/>
+  <description>New versions of the free walkthrough overlay for RetroArch, new games and new guides</description>
+  <language>en</language>
+  <item>
+    <title>Version 0.13</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-16 Version 0.13</guid>
+    <pubDate>Wed, 16 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;A finished game is marked in the library: a gold trophy beside it in the list, and on its page the day and the play time it was finished in. The mark stays when you load an older save&lt;/li&gt;&lt;li&gt;The last step of Dragon Warrior now ticks itself off when the ending starts, so the walkthrough reaches 32 of 32. The step also leads to the right place: the king waits on the castle&#x27;s ground floor&lt;/li&gt;&lt;li&gt;The time of the last save inside the game is now the real one. The event log no longer fills up with saves you did not make&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.12</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-12 Version 0.12</guid>
+    <pubDate>Sat, 12 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The battle window now also shows in the last fight, against the Dragonlord&#x27;s true form. Until now it stayed empty there, because the game draws that one enemy in a different way&lt;/li&gt;&lt;li&gt;Every battle tells the worst the enemy can do in one turn, and warns when your HP is at or below it&lt;/li&gt;&lt;li&gt;In the last fight the window gives the plan: when to cast HEALMORE, about how many hits and heals are left, and whether your MP is enough for them&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.11.1</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-15 Version 0.11.1</guid>
+    <pubDate>Sun, 15 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Last save: the library and the overlay tell which RetroArch save state slot you saved to last and when, and when you last saved inside the game. A save you make while playing also goes into the event log with its slot number. The compact stats strip shows the last save too&lt;/li&gt;&lt;li&gt;Play time: the time played in the game, in the adventure in hand, and in all games together. When a game is beaten, the play time it took is kept&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.10.1</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.10.1</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The figures in the item and spell tips are now read from the game&#x27;s own code: Herb 23 to 30 HP, HEAL 10 to 17, HEALMORE 85 to 100, HURT 5 to 12, HURTMORE 58 to 65, a Torch lights 3 by 3 tiles and RADIANT 7 by 7, REPEL and Fairy Water last 127 steps, swamp costs 2 HP a step and a barrier 15&lt;/li&gt;&lt;li&gt;New in the tips: Erdrick&#x27;s Armor also stops an enemy&#x27;s STOPSPELL, Magic Armor does not weaken fire breath, and the Fighter&#x27;s Ring does nothing for your stats&lt;/li&gt;&lt;li&gt;The battle window tells how much damage the enemy&#x27;s spell or fire breath does, in the armor you wear&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.9</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.9</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Rest the pointer on a weapon, armor, shield, item or spell named anywhere in the overlay and a small window tells what it does: attack or defense, how it compares with what you wear, its price, whether you have the gold, where it is sold and what a shop pays for it. It works for what you carry and for what the shops of a town sell&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.8</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.8</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The program updates itself. It looks for a new version when it starts, tells you at the bottom of the library when there is one, and &quot;Update and restart&quot; downloads it, checks it against the checksum of the release and starts the new version. Your settings and progress stay as they are. The check can be switched off in the settings&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.7</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.7</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Ideas: suggest a feature and vote on the ideas of other players, in the program (Ideas, at the bottom of the library) and on the website. The list shows what is planned, what is open for votes and what is done. It needs a free account; one account has one vote on each idea&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.6</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.6</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The shop has more to spend points on: three more achievement chimes (Coin, Bells, Harp; each can be heard before buying), two more pop-up styles (a slim banner, and a card edged in the grade&#x27;s colour) and bronze, silver, gold and platinum frames for the profile picture&lt;/li&gt;&lt;li&gt;An earned achievement can also show as a message inside RetroArch, which helps in exclusive fullscreen where the overlay cannot show. RetroArch can save a screenshot at that moment too. Both are in the settings&lt;/li&gt;&lt;li&gt;Discord can show the game you are playing, your level and place, and the step you are on. It is off until you switch it on in the settings&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.5</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.5</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Achievement pop-up: an earned achievement slides in at the top of the screen with the trophy of its grade and Retro Companion&#x27;s own chime. The sound can be switched off in the overlay&#x27;s right-click menu&lt;/li&gt;&lt;li&gt;Earned achievements carry a trophy in the colour of their grade in the overlay&#x27;s achievements window&lt;/li&gt;&lt;li&gt;Full-size map (F, or the corner icon of the map window): the whole of Alefgard with place names. Drag it to move, turn the wheel to zoom, click a place to read what is there&lt;/li&gt;&lt;li&gt;The map tells for every town, cave and shrine whether you are done there, still have something to do, will need it later in the walkthrough, or never need it at all&lt;/li&gt;&lt;li&gt;Every town, cave and dungeon floor has its own map with the chests, what is in them, and where each staircase leads. Filters switch towns, caves, quest spots, chests, stairs, monster zones, the route and the names on and off&lt;/li&gt;&lt;li&gt;Profile picture in the library: twenty built-in portraits, or your own PNG or GIF picture&lt;/li&gt;&lt;li&gt;This list: what is new, in the program and on the website&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.4</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.4</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Compact form for every overlay window: one strip with an icon and the main figures, so the game stays visible. C switches all of them (Ctrl+Shift+C in RetroArch)&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.3</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Version 0.3</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;A beaten enemy now reads 0 HP in the battle window instead of a full bar&lt;/li&gt;&lt;li&gt;Achievements window in the overlay: every achievement of the game, one group at a time&lt;/li&gt;&lt;li&gt;Event log window: enemies beaten, levels, items, finished steps and achievements, newest first&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Open source</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-14 Open source</guid>
+    <pubDate>Sat, 14 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Retro Companion is open source under the MIT license. The program is downloaded from its release page on GitHub, where it is built from the public source&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Guides</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-13 Guides</guid>
+    <pubDate>Fri, 13 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Six Dragon Warrior guides on the website: the 32-step walkthrough, hidden items, levels and spells, shop prices, facts read from the game&#x27;s code, and the game&#x27;s history&lt;/li&gt;&lt;li&gt;Tools inside the guides: experience, damage and gold calculators, Gwaelin&#x27;s Love, tickable steps&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Supporters</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-13 Supporters</guid>
+    <pubDate>Fri, 13 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;A supporter page on the website. Retro Companion stays free; supporters pay for the server and the time each new game takes&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
+    <title>Version 0.2</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-11-12 Version 0.2</guid>
+    <pubDate>Thu, 12 Nov 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;First public version: the game library, the live walkthrough overlay for Dragon Warrior with map, routes and battle details, 50 achievements, trophies and levels, accounts and the leaderboard&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+</channel>
+</rss>
