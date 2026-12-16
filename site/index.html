@@ -193,7 +193,8 @@
     players.forEach(function (p) {
       var tr = document.createElement("tr"), t = p.trophies || {};
       cell(tr, p.rank, "num");
-      cell(tr, p.name, "name");
+      cell(tr, p.page ? "" : p.name, "name");
+      if (p.page) { var a = document.createElement("a"); a.href = "/p/" + p.page; a.textContent = p.name; tr.lastChild.appendChild(a); }
       if (p.supporter) { var s = document.createElement("span"); s.className = "sup"; s.textContent = "supporter"; tr.lastChild.appendChild(s); }
       cell(tr, "Level " + p.level + " · " + p.title, "dim");
       cell(tr, grades.filter(function (g) { return t[g]; }).map(function (g) { return t[g] + " " + g; }).join(" · ") || "none", "dim");

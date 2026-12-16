@@ -28,6 +28,7 @@ class GamePlugin:
     rom_exts = ()         # e.g. (".nes",)
     crc32 = ()            # content CRCs as RetroArch reports them (lowercase hex)
     name_pattern = ""     # regex matched against the lowercase content name
+    cover = ()            # box art: (system, file name) in libretro's thumbnail collection; () = none
     moby_id = None        # MobyGames game id, if known; otherwise the title is searched
     memory = ()           # (address, length, required) read every tick
     poll_seconds = 0.4

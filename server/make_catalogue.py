@@ -13,7 +13,8 @@ sys.path.insert(0, ROOT)
 from games import load_plugins          # noqa: E402
 
 plugins, errors = load_plugins()
-cat = {"games": {p.id: {"title": p.title, "ach": {a["id"]: a["points"] for a in p.achievements}} for p in plugins}}
+cat = {"games": {p.id: {"title": p.title, "ach": {a["id"]: a["points"] for a in p.achievements},
+                        "names": {a["id"]: a["title"] for a in p.achievements}} for p in plugins}}
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "server", "catalogue.json")
 with open(out, "w", encoding="utf-8") as fh:
     json.dump(cat, fh, indent=1)

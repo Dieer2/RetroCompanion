@@ -55,7 +55,8 @@ class Account:
         self.s["token"] = answer["token"]
         self.s["email"] = answer["user"]["email"]
         self.s["name"] = answer["user"]["name"]
+        self.s["page"] = answer["user"].get("page") or ""
 
     def forget(self):
-        for k in ("token", "email", "name", "rank", "last_sync"):
+        for k in ("token", "email", "name", "rank", "last_sync", "page"):
             self.s.pop(k, None)

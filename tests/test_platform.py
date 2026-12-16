@@ -203,6 +203,36 @@ assert r3["summary"]["points"] == 5 and r3["rank"] == 2 and "fake_game" not in r
 board = pc3.call("GET", "/api/leaderboard?limit=10")
 assert [(p["rank"], p["name"], p["points"]) for p in board["players"]] == [(1, "Ann", 535), (2, "Bob", 5)] and board["total"] == 2
 assert "email" not in json.dumps(board) and "example.com" not in json.dumps(board)
+# how rare an achievement is: numbers only, from the accounts
+rar = Account({}).call("GET", "/api/rarity")
+assert rar["players"] == {P.id: 2} and rar["ach"][P.id]["out"] == 2 and rar["ach"][P.id]["metal10"] == 1, rar
+svc.hits.clear()
+# the public page is off until the player switches it on; the showcase shows only what is earned; no e-mail address on it
+import urllib.request as _u, urllib.error as _ue
+def web(path):
+    try:
+        with _u.urlopen(os.environ["RC_SERVER"] + path, timeout=5) as r: return r.status, r.read().decode("utf-8")
+    except _ue.HTTPError as exc: return exc.code, exc.read().decode("utf-8")
+assert web("/p/ann")[0] == 404 and r2["user"]["page"] == "" and all(p["page"] == "" for p in board["players"])
+assert fails(lambda: Account({}).call("POST", "/api/public", {"on": True}), 401)
+assert pc2.call("POST", "/api/public", {"on": True}) == {"ok": True, "page": "ann"}
+d2["profile"]["showcase"] = [P.id + ":metal10", P.id + ":lv30", "x", P.id + ":out"]
+d2["games"][P.id]["beaten"] = {"time": 7300, "when": 1765843200}
+r2 = pc2.call("POST", "/api/sync", {"state": snapshot(d2)}); assert r2["user"]["page"] == "ann"
+code, page = web("/p/ann"); assert code == 200 and "<h1>Ann</h1>" in page and "example.com" not in page
+assert "Finished on 16 December 2025, in 2 h 01 min" in page and "Credits rolled" in page and "24 / 50" in page
+a30, a10 = ([a["title"] for a in P.achievements if a["id"] == i][0] for i in ("lv30", "metal10"))
+import html as _html
+assert page.count('class="cup bronze"') + page.count('class="cup silver"') + page.count('class="cup gold"') == 2 and _html.escape(a10) in page and _html.escape(a30) not in page
+pc4 = Account({}); pc4.keep(pc4.call("POST", "/api/register", {"email": "x@example.com", "password": "test-pass-4", "name": "<b>Ann"}))
+assert pc4.call("POST", "/api/public", {"on": True})["page"] == "b-ann" and "<h1>&lt;b&gt;Ann</h1>" in web("/p/b-ann")[1]
+pc5 = Account({}); pc5.keep(pc5.call("POST", "/api/register", {"email": "y@example.com", "password": "test-pass-5", "name": "ann"}))
+assert pc5.call("POST", "/api/public", {"on": True})["page"] == "ann-2"
+assert pc2.call("POST", "/api/public", {"on": False})["page"] == "" and web("/p/ann")[0] == 404 and web("/p/../etc")[0] == 404
+assert pc2.call("POST", "/api/public", {"on": True})["page"] == "ann"           # the address is kept for the same player
+for a, pw in ((pc4, "test-pass-4"), (pc5, "test-pass-5")): a.call("POST", "/api/account/delete", {"password": pw})
+assert pc2.call("POST", "/api/public", {"on": False})["page"] == ""
+svc.hits.clear(); print("rarity and public pages OK")
 # supporters are marked on the server by hand; the client cannot claim it
 pc3.call("POST", "/api/sync", {"state": {"supporter": "hero", "profile": {"supporter": "hero"}}})
 assert pc3.call("GET", "/api/supporters") == {"supporters": []}
@@ -541,4 +571,58 @@ assert snapshot({"games": {P.id: b1}})["games"][P.id] == b1
 assert merge_into(dict(b1), {"beaten": {"time": 80.0, "when": 950.0}}) == b1 == merge_into({"beaten": {"time": 80.0, "when": 950.0}}, b1)
 assert merge_into({}, b1) == b1
 print("the ending, saves inside the game, finished games OK")
+# pictures: every PNG filter and colour kind the program reads, shrinking, covers, the share picture
+import zlib, struct
+from companion import png, covers, sharepic, avatars
+from companion.profile import BADGES, badges, milestone_figures, SHOWCASE
+w0, h0 = 7, 10; rgb = bytes((x * 31 + y * 17 + c * 50) & 255 for y in range(h0) for x in range(w0) for c in range(3))
+def pack(rows, color, extra=b""):
+    ch = lambda k, b: struct.pack(">I", len(b)) + k + b + struct.pack(">I", zlib.crc32(k + b) & 0xFFFFFFFF)
+    return png.MAGIC + ch(b"IHDR", struct.pack(">IIBBBBB", w0, h0, 8, color, 0, 0, 0)) + extra + ch(b"IDAT", zlib.compress(b"".join(rows))) + ch(b"IEND", b"")
+def filt(px, bpp):
+    out, prev = [], bytes(w0 * bpp)
+    for y in range(h0):
+        ln, f = px[y * w0 * bpp:(y + 1) * w0 * bpp], y % 5
+        a = lambda i: ln[i - bpp] if i >= bpp else 0
+        c = lambda i: prev[i - bpp] if i >= bpp else 0
+        def paeth(i):
+            p = a(i) + prev[i] - c(i); d = [(abs(p - a(i)), 0, a(i)), (abs(p - prev[i]), 1, prev[i]), (abs(p - c(i)), 2, c(i))]
+            return min(d)[2]
+        guess = (lambda i: 0, a, lambda i: prev[i], lambda i: (a(i) + prev[i]) // 2, paeth)[f]
+        out.append(bytes([f]) + bytes((ln[i] - guess(i)) & 255 for i in range(len(ln)))); prev = ln
+    return out
+assert png.read(pack(filt(rgb, 3), 2)) == (w0, h0, rgb) == png.read(png.write((w0, h0, rgb)))
+rgba = b"".join(rgb[i:i + 3] + b"\x80" for i in range(0, len(rgb), 3)); assert png.read(pack(filt(rgba, 4), 6))[2] == rgb
+idx = bytes(i % 3 for i in range(w0 * h0)); plte = bytes(range(9))
+pal = struct.pack(">I", 9) + b"PLTE" + plte + struct.pack(">I", zlib.crc32(b"PLTE" + plte) & 0xFFFFFFFF)
+assert png.read(pack(filt(idx, 1), 3, pal))[2] == b"".join(plte[i * 3:i * 3 + 3] for i in idx)
+for bad in (b"GIF89a", png.MAGIC, png.write((w0, h0, rgb))[:60]):
+    try: png.read(bad); raise SystemExit("a broken picture was read")
+    except (ValueError, zlib.error): pass
+assert png.shrink((4, 2, bytes([0, 0, 0, 100, 100, 100] * 4)), 2) == (2, 1, bytes([50] * 6)) and png.shrink((2, 1, bytes(6)), 5)[0] == 2
+assert covers.address(P.cover) == ("https://raw.githubusercontent.com/libretro-thumbnails/Nintendo_-_Nintendo_Entertainment_System/"
+                                   "master/Named_Boxarts/Dragon%20Warrior%20%28USA%29.png")
+ra_home = tempfile.mkdtemp(); art = os.path.join(ra_home, "thumbnails", P.cover[0], "Named_Boxarts"); os.makedirs(art)
+with open(os.path.join(art, P.cover[1] + ".png"), "wb") as fh: fh.write(png.write((300, 400, bytes(360000))))
+covers.DIR = os.path.join(ra_home, "covers"); exe0 = os.path.join(ra_home, "retroarch.exe"); open(exe0, "w").close()
+assert not covers.path(P.id) and covers.fetch(P, exe0) == covers.path(P.id)           # RetroArch's own copy is used, no net needed
+assert png.read(open(covers.path(P.id), "rb").read())[0] == covers.WIDTH and png.read(open(covers.path(P.id, True), "rb").read())[0] == covers.SMALL
+if sharepic.available():
+    pic = sharepic.draw(dict(title="A very long name of a game that cannot fit on one line", head="Finished", beaten=True,
+                             figures=[("Play time", "1 h")], trophies=[("gold", "x")], player="P", level="Level 1",
+                             portrait=avatars.portrait(avatars.BUILT_IN[0]), banner=P.banner(), cover=None, accent=P.accent, site="s"))
+    assert pic[:2] == (1200, 630) and len(pic[2]) == 1200 * 630 * 3 and len(set(pic[2][:1200 * 300])) > 10
+# the showcase holds earned trophies only, a full one refuses more; milestones count over all games
+pd2 = {}; PF2 = Profile(pd2, {P.id: AC}, lambda: None); ids = sorted(AC.unlocked)[:SHOWCASE + 1]
+assert [PF2.show(P.id, i) for i in ids[:SHOWCASE]] == [""] * SHOWCASE and "Take one out" in PF2.show(P.id, ids[-1])
+assert PF2.show(P.id, ids[0]) == "" and [a["id"] for _, a in PF2.showcase()] == ids[1:SHOWCASE]
+PF2.show(P.id, "lv30"); assert "lv30" not in [a["id"] for _, a in PF2.showcase()]       # not earned: never shown
+fig = milestone_figures(505, {"bronze": 10, "silver": 9, "gold": 4, "platinum": 0}, {P.id: {"beaten": {"when": 1}, "playtime": 36000}, "x": {"playtime": True}})
+assert fig == {"points": 505, "trophies": 23, "platinum": 0, "finished": 1, "hours": 10}
+assert [b[0] for b in badges(fig) if b[3] >= b[4]] == ["first", "p500", "end1", "h10"] and len({b[0] for b in BADGES}) == len(BADGES)
+assert merge_into({"showcase": ["a", "b"]}, {"showcase": ["b"]}) == {"showcase": ["b"]}
+class R: _rarity = {"players": {P.id: 12}, "ach": {P.id: {"out": 3}}}
+assert App.rarity_text(R, P.id, "out") == " \u00b7 25% of players" and App.rarity_text(R, P.id, "lv30") == " \u00b7 0% of players"
+R._rarity["players"][P.id] = 4; assert App.rarity_text(R, P.id, "out") == ""            # too few players to say anything
+print("pictures, covers, showcase, milestones, rarity OK")
 print("ALL OK")

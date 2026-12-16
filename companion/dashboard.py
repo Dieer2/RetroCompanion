@@ -12,7 +12,10 @@ import webbrowser
 
 from . import APP_NAME, SUPPORT_URL, VERSION, retroarch as ra
 from . import avatars
+from . import covers
 from . import discord
+from . import png
+from . import sharepic
 from . import sound
 from . import update
 from . import moby
@@ -21,7 +24,8 @@ from .achievements import Achievements
 from .merge import merge_into, snapshot
 from .news import NEWS
 from .overlay import Overlay
-from .profile import Profile, SHOP, GRADES, KINDS, ONE_OF, grade, level_floor
+from .profile import (Profile, SHOP, SHOWCASE, GRADES, KINDS, ONE_OF, badges, grade, level_floor,
+                      milestone_figures)
 from .plugin import Progress
 from .store import Store
 from . import theme as T
@@ -30,6 +34,7 @@ HOTKEYS = {0x27: "next", 0x25: "prev", 0x44: "done", 0x48: "hide", 0x41: "auto",
            0x4D: "map", 0x53: "self", 0x5A: "zoom", 0x43: "compact", 0x46: "atlas"}
 
 
+RARITY_FROM = 5                   # how many players a game needs before "x % of players" means anything
 LOG_KEEP = 300                    # log lines kept per game (this computer only, not synced)
 HOTKEY_APPS = ("retroarch",)      # program names (lowercase, start of the file name) the hotkeys work in
 
@@ -163,6 +168,9 @@ class App:
         self._upd_busy = ""         # "check" or "install" while one of them runs
         self._upd_error = ""
         update.cleanup()            # what an earlier update left behind
+        self._covers = {}           # game id -> the small cover shown in the list
+        self._rarity = None         # what the server counted: {"players": {game: n}, "ach": {game: {id: n}}}
+        self._share = None          # the open share window, if any
         self._shop_y = 0.0          # where the shop list was scrolled to
         self._cmd = None            # a RetroArch connection of the main thread, for commands without a reply
         self.presence = discord.Presence(self.store.settings.get("discord_app") or discord.APP_ID)
@@ -201,6 +209,9 @@ class App:
         self.select(self.sel)
         root.after(150, self.tick)
         root.after(1500, self.sync)
+        if store is None:
+            root.after(3000, self.load_covers)
+            root.after(3500, lambda: self.net("rarity", "GET", "/api/rarity"))
 
     # ------------------------------------------------------------------ widgets
     def build(self):
@@ -213,10 +224,11 @@ class App:
             fill="x", padx=S4, pady=(S4, 0))
         tk.Label(side, text="Library", bg=T.DEEP, fg=T.MUTED, font=(T.FONT, 9), anchor="w").pack(
             fill="x", padx=S4, pady=(S6, S2))
-        self.rows = {}
+        self.rows, self.arts = {}, {}
         for p in self.plugins:
             row = tk.Frame(side, bg=T.DEEP, cursor="hand2")
             row.pack(fill="x", padx=S2, pady=1)
+            art = tk.Label(row, bg=T.DEEP, bd=0)                            # the cover, packed once there is one
             box = tk.Frame(row, bg=T.DEEP)
             box.pack(side="left", fill="x", expand=True, padx=S2, pady=6)
             t = tk.Label(box, text=p.title, bg=T.DEEP, fg=T.TEXT, font=(T.FONT, 10), anchor="w")
@@ -226,9 +238,11 @@ class App:
             d = T.dot(tk, row, T.DEEP, T.DEEP)
             d.pack(side="right", padx=S3)
             cup = T.glyph(tk, row, "trophy", T.DEEP, T.TROPHY["gold"])      # packed once the game is finished
-            for w in (row, box, t, s, d, cup):
+            for w in (row, art, box, t, s, d, cup):
                 w.bind("<Button-1>", lambda e, p=p: self.select(p))
             self.rows[p.id] = (row, box, t, s, d, cup)
+            self.arts[p.id] = art
+            self.show_cover(p.id)
         tk.Label(side, text="Games are plugins. README.md shows how to add one", bg=T.DEEP, fg=T.MUTED,
                  font=(T.FONT, 9), justify="left", anchor="w", wraplength=216).pack(fill="x", padx=S4, pady=(S4, 0))
         foot = tk.Frame(side, bg=T.DEEP)
@@ -284,6 +298,8 @@ class App:
         self.ov_btn = T.button(tk, act, "Open overlay", self.toggle_overlay)
         self.ov_btn.pack(side="left", padx=(S2, 0))
         T.button(tk, act, "Choose ROM", self.choose_rom).pack(side="left", padx=(S2, 0))
+        if sharepic.available():
+            T.button(tk, act, "Share", self.open_share).pack(side="left", padx=(S2, 0))
         fin = self.fin = tk.Frame(act, bg=T.PAGE)                       # packed once the game is finished
         T.glyph(tk, fin, "trophy", T.PAGE, T.TROPHY["gold"]).pack(side="left", padx=(0, S2))
         self.fin_lbl = tk.Label(fin, text="", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 10))
@@ -421,7 +437,8 @@ class App:
         for key, b in self.tabs.items():
             b.configure(fg=T.TEXT if key == self.tab else T.MUTED)
         self.hint_lbl.configure(text={"walk": "Click a step to tick it off by hand", "about": "",
-                                      "ach": "%d of %d points" % (ach.points(), ach.total_points())}[self.tab])
+                                      "ach": "%d of %d points · click an earned one to show it on your profile" % (
+                                          ach.points(), ach.total_points())}[self.tab])
         pf = self.profile
         self.prof_title.configure(text="Level %d · %s" % (pf.level(), pf.title()))
         acc = self.account.s
@@ -440,7 +457,7 @@ class App:
         for pid, (row, box, t, s, d, cup) in self.rows.items():
             q = self.by_id[pid]
             bg = T.RAISED if pid == p.id else T.DEEP
-            for w in (row, box, t, s, d, cup):
+            for w in (row, self.arts[pid], box, t, s, d, cup):
                 w.configure(bg=bg)
             n = self.progress[pid].done_count()
             live = self.live_pid == pid
@@ -666,7 +683,121 @@ class App:
         t.configure(state="disabled")
         t.yview_moveto(0.0)
 
+    # ------------------------------------------------------------------ covers
+    def show_cover(self, pid):
+        f, art = covers.path(pid, small=True) if self.store.settings.get("covers", True) else "", self.arts[pid]
+        try:
+            img = self.tk.PhotoImage(file=f).subsample(2) if f else None
+        except Exception:
+            img = None
+        self._covers[pid] = img
+        if img is None:
+            art.pack_forget()
+        else:
+            art.configure(image=img)
+            if not art.winfo_manager():
+                art.pack(side="left", padx=(T.S2, 0), pady=T.S1, before=self.rows[pid][1])
+
+    def load_covers(self):
+        """Fetch the covers that are missing, one after the other, on a worker thread."""
+        if not self.store.settings.get("covers", True):
+            return
+        todo = [p for p in self.plugins if p.cover and not covers.path(p.id)]
+        exe = self.store.settings.get("retroarch") or self._ra_exe
+
+        def work():
+            for p in todo:
+                try:
+                    covers.fetch(p, exe)
+                    self.q.put(("cover", p.id))
+                except Exception:               # no net, no such picture: the list shows the name alone
+                    pass
+        if todo:
+            threading.Thread(target=work, daemon=True).start()
+
+    # ------------------------------------------------------------------ share picture
+    def share_facts(self, p):
+        """What the share picture says about a game, see sharepic.draw()."""
+        gs, ach, pr, pf = self.store.game(p.id), self.ach[p.id], self.progress[p.id], self.profile
+        b = self.beaten(p.id)
+        if b is None:
+            head = "Step %d of %d" % (min(len(p.steps), pr.current() + 1), len(p.steps))
+        elif b.get("when"):
+            lt = time.localtime(b["when"])
+            head = "Finished on %d %s" % (lt.tm_mday, time.strftime("%B %Y", lt))
+        else:
+            head = "Finished"
+        best = sorted((a for a in ach.items if a["id"] in ach.unlocked), key=lambda a: (-a["points"], -ach.unlocked[a["id"]]))
+        figs = [("Play time", fmt_time((b or {}).get("time") or gs.get("playtime"))),
+                ("Achievements", "%d / %d" % (ach.count(), len(ach.items))), ("Points", "{:,}".format(ach.points()))]
+        pic, face = None, self.store.settings.get("avatar")
+        try:
+            f = covers.path(p.id) if self.store.settings.get("covers", True) else ""
+            if f:
+                with open(f, "rb") as fh:
+                    pic = png.read(fh.read())
+        except (OSError, ValueError):
+            pass
+        own = avatars.setting_ok(face) and "file" in face       # the player's own picture stays on this computer
+        return dict(title=p.title, head=head, beaten=b is not None, figures=figs,
+                    trophies=[(grade(a["points"]), a["title"]) for a in best[:3]],
+                    player=self.account.s.get("name", "") if self.account.signed_in else "A player of Retro Companion",
+                    level="Level %d · %s" % (pf.level(), pf.title()),
+                    portrait=None if own else avatars.portrait(avatars.BUILT_IN[face["id"] if avatars.setting_ok(face) else 0]),
+                    banner=p.banner(), cover=pic, accent=p.accent, site="Retro Companion · retro.dieergames.hu")
+
+    def open_share(self):
+        """A picture of this game's progress to post anywhere. Nothing leaves the computer from here."""
+        tk, p = self.tk, self.sel
+        if self._share is not None and self._share.winfo_exists():
+            self._share.destroy()
+        try:
+            pic = sharepic.draw(self.share_facts(p))
+        except Exception as exc:
+            self.say("The picture could not be drawn (%s)" % exc, error=True)
+            return
+        win = self._share = tk.Toplevel(self.root)
+        win.title("Share")
+        win.configure(bg=T.PAGE)
+        win.transient(self.root)
+        win.geometry("+%d+%d" % (self.root.winfo_rootx() + 220, self.root.winfo_rooty() + 60))
+        win._img = tk.PhotoImage(data=png.write(png.shrink(pic, 640)))
+        tk.Label(win, image=win._img, bd=0, bg=T.PAGE).pack(padx=T.S6, pady=(T.S6, T.S3))
+        msg = tk.Label(win, text="1200 x 630 pixels. Copy it and paste it into a post, or save it. Nothing is sent from here",
+                       bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left", wraplength=640)
+        msg.pack(fill="x", padx=T.S6)
+        bar = tk.Frame(win, bg=T.PAGE)
+        bar.pack(fill="x", padx=T.S6, pady=(T.S4, T.S6))
+
+        def copy():
+            ok = sharepic.to_clipboard(pic)
+            msg.configure(text="The picture is on the clipboard" if ok else "Another program is using the clipboard. Try again",
+                          fg=T.TEXT2 if ok else T.NEG)
+
+        def keep():
+            from tkinter import filedialog
+            path = filedialog.asksaveasfilename(parent=win, title="Save the picture", defaultextension=".png",
+                                                initialfile="%s - Retro Companion.png" % p.title, filetypes=[("PNG picture", "*.png")])
+            if path:
+                try:
+                    with open(path, "wb") as fh:
+                        fh.write(png.write(pic))
+                    msg.configure(text="Saved as " + path, fg=T.TEXT2)
+                except OSError as exc:
+                    msg.configure(text="Could not save the picture (%s)" % exc, fg=T.NEG)
+
+        T.button(tk, bar, "Copy picture", copy, kind="primary", accent=p.accent).pack(side="right")
+        T.button(tk, bar, "Save as", keep).pack(side="right", padx=(0, T.S2))
+        T.button(tk, bar, "Close", win.destroy, kind="quiet").pack(side="left")
+
     # ------------------------------------------------------------------ profile and shop
+    def milestones(self):
+        pf = self.profile
+        return badges(milestone_figures(pf.earned(), pf.trophies(), self.store.data["games"]))
+
+    def set_public(self, on):
+        self.net("public", "POST", "/api/public", {"on": on})
+
     def open_profile(self):
         tk = self.tk
         if self._profile_win is not None and self._profile_win.winfo_exists():
@@ -705,6 +836,23 @@ class App:
         lab(win, "Every achievement is a trophy: bronze under 15 points, silver from 15, gold from 30. "
                  "All achievements of one game earn its platinum, worth 100 more", wraplength=552).pack(
             fill="x", padx=S6, pady=(S2, 0))
+        shown = pf.showcase()
+        row = tk.Frame(win, bg=T.PAGE)
+        row.pack(fill="x", padx=S6, pady=(S3, 0))
+        if shown:
+            lab(row, "Showcase", T.TEXT2, (T.FONT, 10)).pack(side="left", padx=(0, S3))
+            for gid, a in shown:
+                T.glyph(tk, row, "trophy", T.PAGE, T.TROPHY[grade(a["points"])]).pack(side="left", padx=(0, 2))
+                lab(row, a["title"], T.TEXT).pack(side="left", padx=(0, S3))
+        else:
+            lab(row, "Showcase is empty. Click an earned achievement on a game's page to show it here, up to %d" % SHOWCASE).pack(
+                side="left")
+        marks = self.milestones()
+        got = [m for m in marks if m[3] >= m[4]]
+        ahead = next((m for m in marks if m[3] < m[4]), None)
+        lab(win, "Milestones: %s%s" % (", ".join(m[1] for m in got) or "none yet", "" if ahead is None else
+                                       ". Next: %s (%s, %d of %d)" % (ahead[1], ahead[2][0].lower() + ahead[2][1:], ahead[3], ahead[4])),
+            T.TEXT2, (T.FONT, 10), wraplength=552).pack(fill="x", padx=S6, pady=(S2, 0))
         # account: sign in to carry trophies to other computers and to appear on the leaderboard
         acc = self.account
         box = tk.Frame(win, bg=T.CARD, highlightthickness=1, highlightbackground=T.hair(T.CARD))
@@ -716,6 +864,17 @@ class App:
         if acc.signed_in:
             lab(info, "%s · %s" % (acc.s.get("name", ""), acc.s.get("email", "")), T.TEXT, (T.FONT, 11)).pack(fill="x")
             lab(info, self._acct_line(), T.TEXT2, wraplength=300).pack(fill="x")
+            page = acc.s.get("page")
+            pub = tk.Frame(info, bg=T.CARD)
+            pub.pack(fill="x", pady=(S2, 0))
+            lab(pub, "Public page: %s" % (acc.server.split("://")[-1] + "/p/" + page if page else "off"), T.TEXT2,
+                wraplength=300).pack(fill="x")
+            if page:
+                T.button(tk, pub, "Open it", lambda: webbrowser.open(acc.server + "/p/" + page), kind="quiet").pack(side="left")
+                T.button(tk, pub, "Switch off", lambda: self.set_public(False), kind="quiet").pack(side="left", padx=(S3, 0))
+            else:
+                T.button(tk, pub, "Switch on: your level, trophies and finished games, for anyone with the link",
+                         lambda: self.set_public(True), kind="quiet").pack(side="left")
             T.button(tk, btns, "Sync now", self.sync).pack(fill="x")
             T.button(tk, btns, "Leaderboard", self.open_leaderboard).pack(fill="x", pady=(S2, 0))
             row2 = tk.Frame(btns, bg=T.CARD)
@@ -1219,6 +1378,7 @@ class App:
                 for pr in self.progress.values():
                     pr.reload()
                 a["rank"], a["last_sync"], a["name"] = res.get("rank"), time.time(), res["user"]["name"]
+                a["page"] = res["user"].get("page") or ""
                 self._unsynced = False
                 self.store.save()
                 if self.profile.theme() != self._theme or (self.overlay and self.overlay.modules != self.profile.modules()):
@@ -1228,6 +1388,18 @@ class App:
                 self.open_profile()
         elif tag == "board":
             self.fill_leaderboard(res, err)
+        elif tag == "rarity":
+            if err is None and isinstance(res.get("players"), dict) and isinstance(res.get("ach"), dict):
+                self._rarity = res
+                self.refresh(force=self.tab == "ach")
+        elif tag == "public":
+            if err is None:
+                self.account.s["page"] = res.get("page") or ""
+                self.store.save()
+            else:
+                self.account.s["sync_error"] = str(err)
+            if self._profile_win is not None and self._profile_win.winfo_exists():
+                self.open_profile()
         elif tag == "ideas":
             self.fill_ideas(res, err)
         elif tag in ("idea_vote", "idea_send"):
@@ -1412,14 +1584,29 @@ class App:
         if pid:
             self.open_overlay(pid)
 
+    def rarity_text(self, pid, aid):
+        """", 12% of players" from the server's count; '' while too few people play the game for it to mean anything."""
+        r = self._rarity or {}
+        n = (r.get("players") or {}).get(pid, 0)
+        if n < RARITY_FROM:
+            return ""
+        return " · %d%% of players" % round(100.0 * ((r.get("ach") or {}).get(pid) or {}).get(aid, 0) / n)
+
+    def toggle_show(self, aid):
+        why = self.profile.show(self.sel.id, aid)
+        self._unsynced = True
+        self.say(why, error=bool(why))
+
     def fill_achievements(self):
         """Same margin layout as the walkthrough: mark, points in mono, title; text below."""
         t, ach = self.text, self.ach[self.sel.id]
         top = t.yview()[0]
         t.configure(state="normal")
         t.delete("1.0", "end")
-        last = None
+        last, shown = None, {a["id"] for gid, a in self.profile.showcase() if gid == self.sel.id}
         for a in ach.items:
+            rare = self.rarity_text(self.sel.id, a["id"])
+            tag = "a:" + a["id"]
             if a["group"] != last:
                 last = a["group"]
                 got = sum(1 for x in ach.items if x["group"] == last and x["id"] in ach.unlocked)
@@ -1428,16 +1615,17 @@ class App:
             hidden = a.get("secret") and not when
             t.insert("end", "✓" if when else "", ("head", "mark"))
             t.insert("end", "\t%d" % a["points"], ("head", "num") + (("cur",) if when else ()))
-            t.insert("end", "\t" + ("Hidden achievement" if hidden else a["title"]), ("head",) + (() if when else ("done",)))
+            t.insert("end", "\t" + ("Hidden achievement" if hidden else a["title"]), ("head", tag) + (() if when else ("done",)))
             prog = ach.progress.get(a["id"])
             if when:
-                t.insert("end", "    %s · %s" % (grade(a["points"]), time.strftime("%Y-%m-%d", time.localtime(when))),
-                         ("head", "here"))
+                t.insert("end", "    %s · %s%s%s" % (grade(a["points"]), time.strftime("%Y-%m-%d", time.localtime(when)), rare,
+                                                    " · on your profile" if a["id"] in shown else ""), ("head", "here", tag))
+                t.tag_bind(tag, "<Button-1>", lambda e, i=a["id"]: self.toggle_show(i))
             elif prog and not hidden:
-                t.insert("end", "    %s · %s / %s" % (grade(a["points"]), "{:,}".format(prog[0]), "{:,}".format(prog[1])),
+                t.insert("end", "    %s · %s / %s%s" % (grade(a["points"]), "{:,}".format(prog[0]), "{:,}".format(prog[1]), rare),
                          ("head", "here"))
             else:
-                t.insert("end", "    " + grade(a["points"]), ("head", "here"))
+                t.insert("end", "    " + grade(a["points"]) + rare, ("head", "here"))
             t.insert("end", "\n", "head")
             t.insert("end", ("Keep playing to find it" if hidden else a["text"]) + "\n", "line")
         t.configure(state="disabled")
@@ -1641,7 +1829,9 @@ class App:
                        bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED, activebackground=T.PAGE, activeforeground=T.TEXT,
                        font=(T.FONT, 10), anchor="w", bd=0, highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S6, 0))
         upd = tk.BooleanVar(value=s.get("update_check", True))
+        cov = tk.BooleanVar(value=s.get("covers", True))
         for var, text in ((upd, "Look for a new version when the program starts"),
+                          (cov, "Show box art in the library, fetched once from libretro's public collection"),
                           (ra_msg, "Show an earned achievement as a message inside RetroArch too"),
                           (ra_shot, "Save a RetroArch screenshot when an achievement is earned"),
                           (disc, "Show the game I am playing on Discord")):
@@ -1679,6 +1869,10 @@ class App:
             s["moby_key"] = mkey.get().strip()
             s["ra_msg"], s["ra_shot"], s["discord"] = bool(ra_msg.get()), bool(ra_shot.get()), bool(disc.get())
             s["update_check"] = bool(upd.get())
+            s["covers"] = bool(cov.get())
+            for pid in self.arts:
+                self.show_cover(pid)
+            self.load_covers()
             s["discord_app"] = disc_app.get().strip()
             self.presence.app_id = s["discord_app"] or discord.APP_ID
             if not s["discord"]:
@@ -1811,6 +2005,8 @@ class App:
                     self.on_net(*ev[1:])
                 elif ev[0] == "update":
                     self.on_update(*ev[1:])
+                elif ev[0] == "cover":
+                    self.show_cover(ev[1])
                 elif ev[0] == "updl":
                     self.on_download(*ev[1:])
         except queue.Empty:

@@ -8,6 +8,9 @@ behind a reverse proxy that does HTTPS (see deploy/). Everything is JSON under /
     POST   /api/logout                                        (token)
     POST   /api/sync            {state}                       (token) -> {state, user}
     GET    /api/leaderboard     ?limit=50                     -> {players, total}
+    GET    /api/rarity                                        -> {players: {game: n}, ach: {game: {id: n}}}
+    POST   /api/public          {on}                          (token) switches the player's public page
+    GET    /p/<name>                                          that page (HTML): level, trophies, finished games
     GET    /api/supporters                                    -> {supporters: [{name, tier}]}
     POST   /api/password        {old, new}                    (token)
     POST   /api/reset/request   {email}                       mails a code, if mail is set up
@@ -39,6 +42,7 @@ reset mails RESEND_API_KEY and RC_MAIL_FROM.
 """
 import hashlib
 import hmac
+import html
 import json
 import os
 import re
@@ -47,6 +51,7 @@ import sqlite3
 import sys
 import threading
 import time
+import unicodedata
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -56,14 +61,15 @@ sys.path.insert(0, os.path.dirname(HERE))      # in the project: one level up
 
 from companion import VERSION                                              # noqa: E402
 from companion.merge import merge_into                                     # noqa: E402
-from companion.profile import GRADES, PLATINUM_POINTS, TITLES, grade, level_floor   # noqa: E402
+from companion.profile import (GRADES, PLATINUM_POINTS, SHOWCASE, TITLES, badges, grade, level_floor,   # noqa: E402
+                               milestone_figures)
 
 MAX_BODY = 256 * 1024
 TOKEN_DAYS = 180
 RESET_MINUTES = 30
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s.]{2,24}$")
 LIMITS = {"auth": (10, 600), "register": (5, 3600), "reset": (5, 3600), "sync": (120, 600), "read": (120, 60),
-          "hit": (60, 60), "admin": (20, 600), "idea": (5, 86400), "vote": (120, 600)}
+          "hit": (60, 60), "admin": (20, 600), "idea": (5, 86400), "vote": (120, 600), "public": (20, 3600)}
 PAGES = {"/": "/", "/index.html": "/", "/support": "/support", "/support.html": "/support",
          "/privacy": "/privacy", "/privacy.html": "/privacy", "/news": "/news", "/ideas": "/ideas"}
 # Ideas from players. A new one waits for the owner ("new": only its author and the admin see it);
@@ -71,11 +77,53 @@ PAGES = {"/": "/", "/index.html": "/", "/support": "/support", "/support.html": 
 IDEA_STATES = ("new", "open", "planned", "done", "declined")
 IDEA_PUBLIC = ("planned", "open", "done")       # also the order they are listed in
 TEAM = "Retro Companion"                         # the name on ideas that have no player behind them
-GUIDE_RE = re.compile(r"^/guides(/[a-z0-9-]{1,80})?$")
+GUIDE_RE = re.compile(r"^/(guides|games)(/[a-z0-9-]{1,80})?$")
 # the program is downloaded from its GitHub release page; this site hosts no executable
 DOWNLOAD = os.environ.get("RC_DOWNLOAD", "https://github.com/Dieer2/RetroCompanion/releases/latest")
 BOT_RE = re.compile(r"bot|crawl|spider|slurp|preview|monitor|curl|wget|python|headless|scan|fetch|lighthouse|^retrocompanion|^$", re.I)
 OWN_HOSTS = ("dieergames.hu",)
+
+
+SLUG_RE = re.compile(r"^/p/([a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?)$")
+RARITY_SECONDS = 600                             # how long one count of the achievements is reused
+MONTHS = "January February March April May June July August September October November December".split()
+PLAYER_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{name} · Retro Companion</title>
+<meta name="description" content="{desc}">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="profile">
+<meta property="og:site_name" content="Retro Companion">
+<meta property="og:title" content="{name} on Retro Companion">
+<meta property="og:description" content="{desc}">
+<meta property="og:image" content="https://retro.dieergames.hu/img/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+  <nav><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a></nav>
+</header>
+<main class="doc player">
+  <p class="crumb"><a href="/#leaderboard">Leaderboard</a> · Player</p>
+  <h1>{name}</h1>
+  <p class="lead">{lead}</p>
+{body}
+  <p class="status">A player's page, made by <a class="ext" href="/">Retro Companion</a>, the free walkthrough overlay for RetroArch.</p>
+</main>
+<footer>
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.</p>
+  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/privacy">Privacy</a></p>
+</footer>
+<script src="/hit.js" defer></script>
+</body>
+</html>
+"""
 
 
 class Fail(Exception):
@@ -122,6 +170,11 @@ class Service:
         """)
         if "supporter" not in [r[1] for r in self.db.execute("PRAGMA table_info(users)")]:
             self.db.execute("ALTER TABLE users ADD COLUMN supporter TEXT NOT NULL DEFAULT ''")
+        if "slug" not in [r[1] for r in self.db.execute("PRAGMA table_info(users)")]:
+            # the address of the player's public page: '' = none (the default), '-name' = switched off, kept for later
+            self.db.execute("ALTER TABLE users ADD COLUMN slug TEXT NOT NULL DEFAULT ''")
+        self.db.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_slug ON users (slug) WHERE slug != ''")
+        self._rarity = (0.0, None)
         self.db.commit()
 
     # -- helpers ---------------------------------------------------------------
@@ -185,10 +238,14 @@ class Service:
                     g.pop("ach", None)
                 games[gid] = g
         prof = state.get("profile") if isinstance(state.get("profile"), dict) else {}
-        return {"games": games, "profile": {k: prof[k] for k in ("owned", "use") if k in prof}}
+        keep = {k: prof[k] for k in ("owned", "use") if k in prof}
+        if isinstance(prof.get("showcase"), list):
+            keep["showcase"] = [str(x)[:80] for x in prof["showcase"][:SHOWCASE] if isinstance(x, str)]
+        return {"games": games, "profile": keep}
 
     def user_out(self, row):
-        return {"email": row[1], "name": row[2], "created": row[3]}
+        slug = (self.one("SELECT slug FROM users WHERE id = ?", (row[0],)) or ("",))[0]
+        return {"email": row[1], "name": row[2], "created": row[3], "page": "" if slug.startswith("-") else slug}
 
     def new_token(self, uid):
         token = secrets.token_urlsafe(32)
@@ -341,16 +398,100 @@ class Service:
     def leaderboard(self, who, limit=50):
         self.limit("read", who)
         limit = max(1, min(100, int(limit)))
-        rows = self.rows("SELECT name, points, summary, supporter FROM users WHERE points > 0 "
+        rows = self.rows("SELECT name, points, summary, supporter, slug FROM users WHERE points > 0 "
                          "ORDER BY points DESC, updated ASC LIMIT ?", (limit,))
         players = []
-        for i, (name, points, summary, supporter) in enumerate(rows, 1):
+        for i, (name, points, summary, supporter, slug) in enumerate(rows, 1):
             s = json.loads(summary or "{}")
             players.append({"rank": i, "name": name, "points": points, "level": s.get("level", 1),
                             "title": s.get("title", ""), "trophies": s.get("trophies", {}), "games": s.get("games", 0),
-                            "supporter": supporter})
+                            "supporter": supporter, "page": "" if slug.startswith("-") else slug})
         total = self.one("SELECT COUNT(*) FROM users WHERE points > 0")[0]
         return {"players": players, "total": total}
+
+    # -- how rare an achievement is ------------------------------------------------------
+    def rarity(self, who):
+        """How many accounts play each game and how many of them have each achievement. Numbers only."""
+        self.limit("read", who)
+        when, out = self._rarity
+        if out is None or time.time() - when > RARITY_SECONDS:
+            players, ach = {}, {}
+            for (text,) in self.rows("SELECT state FROM users WHERE points > 0"):
+                for gid, g in (json.loads(text or "{}").get("games") or {}).items():
+                    got = [i for i in (g.get("ach") or {}) if i in self.cat["games"].get(gid, {}).get("ach", {})]
+                    if got:
+                        players[gid] = players.get(gid, 0) + 1
+                        for i in got:
+                            ach.setdefault(gid, {})[i] = ach.get(gid, {}).get(i, 0) + 1
+            out = {"players": players, "ach": ach}
+            self._rarity = (time.time(), out)
+        return out
+
+    # -- the public page: off until the player switches it on --------------------------------
+    def set_public(self, who, token, on):
+        uid = self.auth(token)
+        self.limit("public", who)
+        with self.lock:
+            name, slug = self.db.execute("SELECT name, slug FROM users WHERE id = ?", (uid,)).fetchone()
+            if on and not slug.strip("-"):
+                base = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower())
+                base = base.strip("-")[:30] or "player"
+                slug, n = base, 1
+                while self.db.execute("SELECT 1 FROM users WHERE slug IN (?, ?)", (slug, "-" + slug)).fetchone():
+                    n += 1
+                    slug = "%s-%d" % (base, n)
+            slug = slug.strip("-") if on else ("-" + slug.strip("-") if slug.strip("-") else "")
+            self.db.execute("UPDATE users SET slug = ? WHERE id = ?", (slug, uid))
+            self.db.commit()
+        return {"ok": True, "page": slug if on else ""}
+
+    def player_page(self, who, slug):
+        self.limit("read", who)
+        row = self.one("SELECT name, state, summary, supporter FROM users WHERE slug = ?", (slug,))
+        if not row:
+            raise Fail(404, "Not found")
+        name, state, s = row[0], json.loads(row[1] or "{}"), json.loads(row[2] or "{}")
+        esc, games = html.escape, state.get("games") or {}
+        day = lambda t: "%d %s %d" % (time.gmtime(t).tm_mday, MONTHS[time.gmtime(t).tm_mon - 1], time.gmtime(t).tm_year)
+        hours = lambda t: "%d h %02d min" % (t // 3600, t % 3600 // 60) if t >= 3600 else "%d min" % (t // 60)
+        num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 4e9 else 0.0
+        tr = s.get("trophies") or {}
+        cups = " · ".join("%d %s" % (tr[g], g) for g in reversed(GRADES) if tr.get(g)) or "no trophies yet"
+        lead = "Level %d · %s · %s points%s" % (s.get("level", 1), esc(s.get("title", "")), "{:,}".format(s.get("points", 0)),
+                                                " · supporter" if row[3] else "")
+        body = ['  <p class="sub">%s</p>' % cups]
+        shown = []
+        for key in (state.get("profile") or {}).get("showcase") or ():
+            gid, _, aid = str(key).partition(":")
+            info = self.cat["games"].get(gid, {})
+            if aid in info.get("ach", {}) and aid in (games.get(gid, {}).get("ach") or {}):
+                shown.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %s, %d points</em></li>' % (
+                    grade(info["ach"][aid]), esc(info.get("names", {}).get(aid, aid)), esc(info["title"]),
+                    grade(info["ach"][aid]), info["ach"][aid]))
+        if shown:
+            body.append('  <h2>Showcase</h2>\n  <ul class="cups">\n%s\n  </ul>' % "\n".join(shown[:SHOWCASE]))
+        rows = []
+        for gid, info in self.cat["games"].items():
+            g = games.get(gid) or {}
+            got = sum(1 for i in g.get("ach") or {} if i in info["ach"])
+            played = num(g.get("playtime"))
+            if not got and played < 60:
+                continue
+            b = g.get("beaten") if isinstance(g.get("beaten"), dict) else None
+            end = "" if b is None else "Finished" + (" on %s" % day(num(b.get("when"))) if num(b.get("when")) else "") + (
+                ", in %s" % hours(num(b.get("time"))) if num(b.get("time")) else "")
+            rows.append("      <tr><td>%s</td><td class=\"dim\">%s</td><td class=\"num\">%d / %d</td><td class=\"num\">%s</td></tr>" % (
+                esc(info["title"]), esc(end or "In progress"), got, len(info["ach"]), hours(played)))
+        if rows:
+            body.append('  <h2>Games</h2>\n  <div class="table"><table>\n    <thead><tr><th>Game</th><th></th>'
+                        '<th class="num">Achievements</th><th class="num">Play time</th></tr></thead>\n    <tbody>\n%s\n'
+                        '    </tbody>\n  </table></div>' % "\n".join(rows))
+        marks = [(title, text) for _, title, text, have, need in badges(milestone_figures(s.get("points", 0), tr, games)) if have >= need]
+        if marks:
+            body.append('  <h2>Milestones</h2>\n  <ul class="cups">\n%s\n  </ul>' % "\n".join(
+                '    <li><span class="cup"></span><strong>%s</strong><em>%s</em></li>' % (esc(a), esc(b)) for a, b in marks))
+        desc = "Level %d, %s points, %s" % (s.get("level", 1), "{:,}".format(s.get("points", 0)), cups)
+        return PLAYER_PAGE.format(name=esc(name), desc=esc(desc), lead=lead, body="\n".join(body))
 
     # -- supporters: set by hand from the command line, shown on the website ----------
     def supporters(self, who):
@@ -389,7 +530,7 @@ class Service:
 
     def hit(self, who, ua, page, ref):
         page = page if isinstance(page, str) else ""
-        page = page if GUIDE_RE.match(page) else PAGES.get(page)
+        page = page if GUIDE_RE.match(page) else ("/p" if SLUG_RE.match(page) else PAGES.get(page))
         if not page or BOT_RE.search(ua or ""):
             return {}
         self.limit("hit", who)
@@ -595,6 +736,15 @@ def make_handler(svc):
             self.end_headers()
             self.wfile.write(body)
 
+        def page(self, status, text):
+            body = text.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
         @staticmethod
         def parse(raw):
             try:
@@ -622,6 +772,22 @@ def make_handler(svc):
             if path == "/api/leaderboard":
                 m = re.search(r"(?:^|&)limit=(\d{1,3})(?:&|$)", query)
                 return self.run(lambda: svc.leaderboard(self.who(), int(m.group(1)) if m else 50))
+            if path == "/api/rarity":
+                return self.run(lambda: svc.rarity(self.who()))
+            m = SLUG_RE.match(path)
+            if m or path.startswith("/p/"):
+                try:
+                    if not m:
+                        raise Fail(404, "Not found")
+                    return self.page(200, svc.player_page(self.who(), m.group(1)))
+                except Fail as f:
+                    return self.page(f.status, PLAYER_PAGE.format(
+                        name="No such page" if f.status == 404 else "Try again later", desc="", body="",
+                        lead="There is no public player page at this address" if f.status == 404 else f.message))
+                except Exception as exc:
+                    sys.stderr.write("error on a player page: %r\n" % (exc,))
+                    return self.page(500, PLAYER_PAGE.format(name="Try again later", desc="", body="",
+                                                             lead="The server had a problem"))
             if path == "/api/supporters":
                 return self.run(lambda: svc.supporters(self.who()))
             if path == "/api/admin/stats":
@@ -656,6 +822,7 @@ def make_handler(svc):
                 "/api/reset/request": lambda d: svc.reset_request(who, d.get("email")),
                 "/api/reset/confirm": lambda d: svc.reset_confirm(who, d.get("email"), d.get("code"), d.get("password")),
                 "/api/account/delete": lambda d: svc.delete_account(who, tok, d.get("password")),
+                "/api/public": lambda d: svc.set_public(who, tok, d.get("on") is True),
                 "/api/ideas": lambda d: svc.idea_add(who, tok, d.get("title"), d.get("text")),
                 "/api/ideas/vote": lambda d: svc.idea_vote(who, tok, d.get("id")),
                 "/api/admin/idea": lambda d: svc.admin_idea(who, tok, d.get("id"), d.get("status"), d.get("reply"),

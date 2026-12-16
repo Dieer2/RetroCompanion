@@ -1264,6 +1264,7 @@ class DragonWarrior(GamePlugin):
     crc32 = ("caaf5c6b", "d4d5f5d7", "3b3f88f0")
     name_pattern = r"^dragon warrior(?![\s_\-]*(ii|iii|iv|vii|[2-9]|monsters|i\s*&))"
     memory = ((0x0000, 0x110, True), (0x6000, 0x40, False))
+    cover = ("Nintendo - Nintendo Entertainment System", "Dragon Warrior (USA)")
     moby_id = 9223        # MobyGames id of "Dragon Warrior" (NES, 1986), checked through their API
     steps = STEPS
 

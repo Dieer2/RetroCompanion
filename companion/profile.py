@@ -62,6 +62,37 @@ KINDS = (("theme", "Colour themes"), ("module", "Overlay modules"), ("chime", "A
          ("popup", "Achievement pop-ups"), ("frame", "Picture frames"))
 
 
+# Milestones across all games. Each: id, title, text, which figure of milestone_figures() it looks at, how much
+# of it. They show on the profile and on the public page; they give no points, the trophies did that already.
+BADGES = (
+    ("first", "First trophy", "Earn your first achievement", "trophies", 1),
+    ("fifty", "Full cabinet", "Earn 50 achievements", "trophies", 50),
+    ("p500", "Five hundred", "Earn 500 points", "points", 500),
+    ("p1500", "Fifteen hundred", "Earn 1,500 points", "points", 1500),
+    ("end1", "Credits rolled", "Finish a game", "finished", 1),
+    ("end2", "And then the sequel", "Finish two games", "finished", 2),
+    ("plat", "Nothing left", "Earn the platinum trophy of a game", "platinum", 1),
+    ("h10", "Ten hours in", "Play for 10 hours", "hours", 10),
+    ("h50", "Long evenings", "Play for 50 hours", "hours", 50),
+    ("h100", "A hundred hours", "Play for 100 hours", "hours", 100),
+)
+SHOWCASE = 5            # how many trophies can stand at the top of a profile
+
+
+def milestone_figures(points, trophies, games):
+    """The figures the badges look at. trophies: {grade: count}; games: {game id: its part of the store}."""
+    gs = [g for g in games.values() if isinstance(g, dict)]
+    num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
+    return {"points": points, "trophies": sum(n for g, n in trophies.items() if g != "platinum"),
+            "platinum": trophies.get("platinum", 0), "finished": sum(1 for g in gs if g.get("beaten")),
+            "hours": int(sum(num(g.get("playtime")) for g in gs) // 3600)}
+
+
+def badges(figures):
+    """[(id, title, text, have, need)] for every milestone, in the order above."""
+    return [(i, title, text, min(figures[what], need), need) for i, title, text, what, need in BADGES]
+
+
 def grade(points):
     return "gold" if points >= 30 else ("silver" if points >= 15 else "bronze")
 
@@ -102,6 +133,30 @@ class Profile:
     def spent(self):
         """What the owned items cost. Derived, so two computers can never disagree about it."""
         return sum(i["price"] for i in SHOP if i["id"] in self.d["owned"])
+
+    def showcase(self):
+        """The trophies the player put at the top of the profile: [(game id, achievement)], only earned ones."""
+        out = []
+        for key in self.d.get("showcase") or ():
+            gid, _, aid = str(key).partition(":")
+            a = self.ach.get(gid)
+            hit = next((x for x in a.items if x["id"] == aid), None) if a else None
+            if hit and aid in a.unlocked:
+                out.append((gid, hit))
+        return out[:SHOWCASE]
+
+    def show(self, gid, aid):
+        """Put a trophy into the showcase or take it out. '' or why it cannot go in."""
+        key, now = "%s:%s" % (gid, aid), ["%s:%s" % (g, a["id"]) for g, a in self.showcase()]
+        if key in now:
+            now.remove(key)
+        elif len(now) >= SHOWCASE:
+            return "The showcase holds %d trophies. Take one out first" % SHOWCASE
+        else:
+            now.append(key)
+        self.d["showcase"] = now
+        self._save()
+        return ""
 
     def balance(self):
         return self.earned() - self.spent()

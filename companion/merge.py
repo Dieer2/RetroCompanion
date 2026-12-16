@@ -12,12 +12,13 @@ two computers that played separately end up with everything both of them earned.
     "ach" (id -> time)      the earlier time: when it was first earned
     "ach_progress"          per id, the pair that is further along
     "use"                   the incoming preferences as a whole, if there are any
+    "showcase"              the incoming list as a whole: a trophy taken out must not come back
     "beaten"                the earlier one: when the game was first finished, and in what play time
 """
 
 SYNCED_GAME_KEYS = ("ach", "ach_memo", "ach_progress", "manual", "seen", "done", "playtime", "last_played", "summary",
                     "beaten")
-SYNCED_PROFILE_KEYS = ("owned", "use")
+SYNCED_PROFILE_KEYS = ("owned", "use", "showcase")
 
 
 def snapshot(store_data):
@@ -41,6 +42,8 @@ def merge_into(base, incoming, key=None):
             when = new.get("when")
             if isinstance(when, (int, float)) and not (isinstance(old, dict) and (old.get("when") or when) <= when):
                 base[k] = dict(new)
+        elif k == "showcase" and isinstance(new, list):
+            base[k] = list(new)
         elif k == "use" and isinstance(new, dict):
             if new:
                 if isinstance(old, dict):
