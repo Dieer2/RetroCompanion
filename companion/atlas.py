@@ -44,6 +44,21 @@ def runs(path):
     return [r for r in out if len(r) >= 2]
 
 
+def tile_image(tk, rows, palette):
+    """A picture with one pixel per tile. Handed over as a PPM file: a map of 256 by 256 takes 10 ms, not 60."""
+    w, h, chars = len(rows[0]), len(rows), set().union(*rows)
+    col = {c: palette.get(c, "#000000") for c in chars}
+    if all(len(v) == 7 and v[0] == "#" for v in col.values()):
+        pix = bytes.fromhex("".join(rows).translate({ord(c): v[1:] for c, v in col.items()}))
+        try:
+            return tk.PhotoImage(data=b"P6 %d %d 255\n" % (w, h) + pix)
+        except tk.TclError:             # a Tk that takes no PPM data
+            pass
+    img = tk.PhotoImage(width=w, height=h)
+    img.put(" ".join("{" + " ".join(col[c] for c in row) + "}" for row in rows))
+    return img
+
+
 class Atlas:
     def __init__(self, ov, data):
         tk = self.tk = ov.tk
@@ -104,7 +119,6 @@ class Atlas:
 
         self.d_name = lab(T.TEXT, (T.FONT, n + 3), pady=(T.S3, 0))
         self.d_state = lab(T.MUTED, (T.MONO, n - 1), pady=(2, 0))
-        self.d_text = lab(T.TEXT2, (T.FONT, n), pady=(T.S2, 0))
         self.d_link = lab(T.MUTED, (T.FONT, n - 1, "underline"), pady=(T.S2, 0))
         self.d_link.configure(cursor="hand2")
         self.d_link.bind("<Button-1>", lambda e: self.open_link())
@@ -123,7 +137,7 @@ class Atlas:
             self._marker(dot, 8, 8, 5, status, "place")
             tk.Label(row, text=text, bg=T.CARD, fg=T.MUTED, font=(T.FONT, n - 1), anchor="w").pack(side="left", padx=(T.S1, 0))
         tk.Frame(side, bg=T.hair(T.CARD), height=1).pack(side="bottom", fill="x", pady=T.S2)
-        lb = self.lb = tk.Listbox(side, bg=T.CARD, fg=T.TEXT2, font=(T.FONT, n), height=13, bd=0, highlightthickness=0,
+        lb = self.lb = tk.Listbox(side, bg=T.CARD, fg=T.TEXT2, font=(T.FONT, n), height=9, bd=0, highlightthickness=0,
                                   activestyle="none", selectbackground=T.RAISED, selectforeground=T.TEXT,
                                   exportselection=False)
         lb.pack(side="bottom", fill="x", padx=T.S3)
@@ -148,6 +162,10 @@ class Atlas:
             side="bottom", fill="x", padx=T.S3, pady=(0, T.S1))
         tk.Frame(side, bg=T.hair(T.CARD), height=1).pack(side="bottom", fill="x", pady=T.S2)
         self._paint_boxes()
+        # packed last, so it gets what is left; a long text turns with the wheel instead of pushing the rest out
+        self.d_text = tk.Text(side, bg=T.CARD, fg=T.TEXT2, font=(T.FONT, n), wrap="word", height=1, bd=0, padx=0, pady=0,
+                              highlightthickness=0, cursor="arrow", takefocus=0, state="disabled")
+        self.d_text.pack(fill="both", expand=True, padx=(T.S3 + 3, T.S3), pady=(T.S2, 0))
 
         for w in (head, self.title):
             w.bind("<ButtonPress-1>", self._grab)
@@ -376,10 +394,7 @@ class Atlas:
         z, W, H, X0, Y0 = self._dims()
         if self.img_key != (m, z):
             if m not in self.base:
-                rows, pal = mp["rows"], mp["palette"]
-                img = self.tk.PhotoImage(width=len(rows[0]), height=len(rows))
-                img.put(" ".join("{" + " ".join(pal.get(ch, "#000000") for ch in row) + "}" for row in rows))
-                self.base[m] = img
+                self.base[m] = tile_image(self.tk, mp["rows"], mp["palette"])
             img = self.tk.PhotoImage()
             img.tk.call(img, "copy", self.base[m], "-zoom", z, z)
             self.img, self.img_key = img, (m, z)
@@ -456,6 +471,11 @@ class Atlas:
             name, state, lines = mp["name"], legend.get(mp.get("status"), ""), mp.get("notes", ())
         self.d_name.configure(text=name)
         self.d_state.configure(text=state, fg=self._tint(sel["status"] if sel else mp.get("status"))[1] if state else T.MUTED)
-        self.d_text.configure(text="\n\n".join(lines))
+        text = "\n\n".join(lines)
+        if text != self.d_text.get("1.0", "end-1c"):
+            self.d_text.configure(state="normal")
+            self.d_text.delete("1.0", "end")
+            self.d_text.insert("1.0", text)
+            self.d_text.configure(state="disabled")
         self.d_link.configure(text=link)
         self._fill_list()

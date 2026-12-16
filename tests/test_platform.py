@@ -172,7 +172,7 @@ def fails(fn, status):
     except AccountError as exc: return exc.status == status
     return False
 pc1, pc2 = Account({}), Account({})
-assert pc1.call("GET", "/api/health")["games"] == 1
+assert pc1.call("GET", "/api/health")["games"] == 2
 assert fails(lambda: pc1.call("POST", "/api/register", {"email": "nope", "password": "longenough", "name": "Ann"}), 400)
 assert fails(lambda: pc1.call("POST", "/api/register", {"email": "ann@example.com", "password": "short", "name": "Ann"}), 400)
 pc1.keep(pc1.call("POST", "/api/register", {"email": "Ann@Example.com", "password": "test-pass-1", "name": "Ann"}))

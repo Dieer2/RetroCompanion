@@ -9,8 +9,8 @@ USER_DIR = os.path.join(os.path.expanduser("~"), "RetroCompanion", "games")
 
 def load_plugins(user=True):
     """(plugins, errors). user=False leaves the player's own plugin folder out (the website is made without it)."""
-    from . import dragon_warrior
-    plugins, errors = [dragon_warrior.PLUGIN], []
+    from . import dragon_warrior, dragon_warrior_2
+    plugins, errors = [dragon_warrior.PLUGIN, dragon_warrior_2.PLUGIN], []
     if user and os.path.isdir(USER_DIR):
         for fn in sorted(os.listdir(USER_DIR)):
             if not fn.endswith(".py") or fn.startswith("_"):

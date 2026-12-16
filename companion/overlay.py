@@ -41,7 +41,7 @@ from tkinter import font as tkfont
 
 from . import sound
 from . import theme as T
-from .atlas import Atlas, runs
+from .atlas import Atlas, runs, tile_image
 from .profile import grade
 
 WIDTH = 380            # default module width
@@ -85,6 +85,8 @@ class MapView:
          path     [(x, y)]             route polyline
          goal     (x, y) or None       ringed target
          player   (x, y)
+         wrap     True: the map goes round, so the window may hang over any edge of it (x0 and y0 may be
+                  negative) and shows the other side there; all other positions stay plain map positions
     """
 
     def __init__(self, tk, parent):
@@ -96,17 +98,14 @@ class MapView:
 
     def _base(self, spec):
         if spec["base"] not in self.base:
-            rows, pal = spec["rows"], spec["palette"]
-            img = self.tk.PhotoImage(width=len(rows[0]), height=len(rows))
-            img.put(" ".join("{" + " ".join(pal.get(c, "#000000") for c in row) + "}" for row in rows))
-            self.base[spec["base"]] = img
+            self.base[spec["base"]] = tile_image(self.tk, spec["rows"], spec["palette"])
         return self.base[spec["base"]]
 
     @staticmethod
     def sig(spec):
         return (spec["base"], spec["x0"], spec["y0"], spec["vw"], spec["vh"], spec["z"],
                 tuple(spec.get("rects", ())), tuple(spec.get("labels", ())), tuple(spec.get("path", ())),
-                spec.get("goal"), spec.get("player"))
+                spec.get("goal"), spec.get("player"), spec.get("wrap"))
 
     def draw(self, spec, avail, maxh=None):
         z = max(1, int(spec["z"] * avail / float(WIDTH - 2 * PAD - 2)))
@@ -118,18 +117,30 @@ class MapView:
         self.key = key
         x0, y0, vw, vh = spec["x0"], spec["y0"], spec["vw"], spec["vh"]
         c = self.canvas
+        mw, mh = (len(spec["rows"][0]), len(spec["rows"])) if spec.get("wrap") else (1 << 30, 1 << 30)
+
+        def spans(start, size, period):         # a window over the edge of a map that goes round, piece by piece
+            done = 0
+            while done < size:
+                at = (start + done) % period
+                n = min(size - done, period - at)
+                yield at, n, done * z
+                done += n
+
         img = self.tk.PhotoImage()
-        img.tk.call(img, "copy", self._base(spec), "-from", x0, y0, x0 + vw, y0 + vh, "-zoom", z, z)
+        for sy, nh, py in spans(y0, vh, mh):
+            for sx, nw, px in spans(x0, vw, mw):
+                img.tk.call(img, "copy", self._base(spec), "-from", sx, sy, sx + nw, sy + nh, "-to", px, py, "-zoom", z, z)
         self.img = img
         c.configure(width=vw * z, height=vh * z)
         c.delete("all")
         c.create_image(0, 0, image=img, anchor="nw")
 
         def pos(x, y):
-            return (x - x0) * z + z / 2.0, (y - y0) * z + z / 2.0
+            return (x - x0) % mw * z + z / 2.0, (y - y0) % mh * z + z / 2.0
 
         def vis(x, y):
-            return x0 <= x < x0 + vw and y0 <= y < y0 + vh
+            return (x - x0) % mw < vw and (y - y0) % mh < vh
 
         for x, y, color in spec.get("rects", ()):
             if vis(x, y):
@@ -139,7 +150,7 @@ class MapView:
             if vis(x, y) and z >= 9:
                 px, py = pos(x, y)
                 c.create_text(px, py, text=text, fill="#000000", font=(T.MONO, max(6, z - 4)))
-        for pts in runs([p for p in spec.get("path", ()) if vis(*p)]):
+        for pts in runs([((x - x0) % mw + x0, (y - y0) % mh + y0) for x, y in spec.get("path", ()) if vis(x, y)]):
             flat = []
             for x, y in pts:
                 flat.extend(pos(x, y))
