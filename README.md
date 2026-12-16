@@ -126,7 +126,8 @@ files in RetroArch's save folders; nothing is written there. A save made while y
 also noted in the event log.
 
 "Play time" is the time the companion has seen the game running. Under it: the adventure in
-hand, where the plugin tells adventures apart, and the play time the game was beaten in. The
+hand, where the plugin tells adventures apart, and the play time the game was beaten in.
+A finished game has a gold trophy in the library, and its page shows when it was finished. The
 profile block adds up all games.
 
 ## Ideas

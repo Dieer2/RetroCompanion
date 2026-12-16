@@ -70,6 +70,13 @@ class GamePlugin:
         """One line for the library, e.g. 'Lv 7 · Kol'."""
         return ""
 
+    def battery_part(self, data):
+        """The bytes of the battery save file (`data`) that change only when the player saves inside the
+        game; b"" when it holds no saved game. RetroArch rewrites the file every few seconds when the
+        game also uses that memory for its own work, so the file's time alone says little. None (the
+        default) means the plugin cannot tell, and the file's time is taken as the time of the save."""
+        return None
+
     # -- achievements ------------------------------------------------------------
     achievements = ()     # dicts: id, group, title, text, points; optional: secret (hidden until unlocked)
 

@@ -12,9 +12,11 @@ two computers that played separately end up with everything both of them earned.
     "ach" (id -> time)      the earlier time: when it was first earned
     "ach_progress"          per id, the pair that is further along
     "use"                   the incoming preferences as a whole, if there are any
+    "beaten"                the earlier one: when the game was first finished, and in what play time
 """
 
-SYNCED_GAME_KEYS = ("ach", "ach_memo", "ach_progress", "manual", "seen", "done", "playtime", "last_played", "summary")
+SYNCED_GAME_KEYS = ("ach", "ach_memo", "ach_progress", "manual", "seen", "done", "playtime", "last_played", "summary",
+                    "beaten")
 SYNCED_PROFILE_KEYS = ("owned", "use")
 
 
@@ -35,6 +37,10 @@ def merge_into(base, incoming, key=None):
         elif key == "ach_progress":
             if isinstance(new, list) and len(new) == 2 and (not isinstance(old, list) or len(old) != 2 or new[0] > old[0]):
                 base[k] = list(new)
+        elif k == "beaten" and isinstance(new, dict):
+            when = new.get("when")
+            if isinstance(when, (int, float)) and not (isinstance(old, dict) and (old.get("when") or when) <= when):
+                base[k] = dict(new)
         elif k == "use" and isinstance(new, dict):
             if new:
                 if isinstance(old, dict):

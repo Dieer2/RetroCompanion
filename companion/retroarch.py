@@ -203,9 +203,9 @@ def _files(folder, depth=1):
 
 def save_files(exe, content, rom=""):
     """What RetroArch has saved for a game whose content name is `content` (the file name without
-    its extension): {"states": [(slot, time)], newest first, "battery": time or None}.
+    its extension): {"states": [(slot, time)], newest first, "battery": time or None, "battery_file": path}.
     A slot is a number (0 for the plain .state file) or "auto". Read-only: it only looks at file times."""
-    out = {"states": [], "battery": None}
+    out = {"states": [], "battery": None, "battery_file": None}
     if not content:
         return out
     here = os.path.dirname(rom) if rom else ""
@@ -225,8 +225,8 @@ def save_files(exe, content, rom=""):
                 except OSError:
                     continue
                 if kind == "battery":
-                    if tail in ("srm", "sav"):
-                        out["battery"] = max(out["battery"] or 0, when)
+                    if tail in ("srm", "sav") and when > (out["battery"] or 0):
+                        out["battery"], out["battery_file"] = when, f.path
                 elif tail == "state":
                     out["states"].append((0, when))
                 elif tail == "state.auto":

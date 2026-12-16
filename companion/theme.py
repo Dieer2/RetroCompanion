@@ -174,6 +174,14 @@ class IconButton:
             self.c.create_line(*[v + 4 for v in pts], fill=color, width=1.5, capstyle="round", joinstyle="round")
 
 
+def glyph(tk, parent, name, bg, color):
+    """A 16 px line icon that only shows something; recolour with canvas.itemconfigure('g', fill=...)."""
+    c = tk.Canvas(parent, width=16, height=16, bg=bg, highlightthickness=0)
+    for pts in ICONS[name]:
+        c.create_line(*pts, fill=color, width=1.5, capstyle="round", joinstyle="round", tags="g")
+    return c
+
+
 def dot(tk, parent, bg, color=None):
     """Small status dot; recolour with canvas.itemconfigure('d', fill=...)."""
     c = tk.Canvas(parent, width=8, height=8, bg=bg, highlightthickness=0)

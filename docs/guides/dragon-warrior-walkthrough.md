@@ -60,7 +60,7 @@ This is the route Retro Companion follows in its overlay. It has 32 steps in eig
 29. In Charlock Castle the two staircases you can see are false paths. Stand behind the throne and use SEARCH. A hidden staircase opens.
 30. Erdrick's Sword is in a closed room on the second basement floor. You reach it from the fourth floor, by taking the stairs that lead back up. Then leave, save and rest.
 31. The Dragonlord waits on the bottom floor. Answer NO to his offer. His first form is weak, but the dragon follows at once, with the hit points and magic you have left. Against the dragon, only attack and cast HEALMORE. He breathes fire on half of his turns, for 42 to 48 damage in Erdrick's Armor and 65 to 72 without it, so heal whenever you are at 48 hit points or lower. Your attack spells work on him 1 time in 16, and there are no excellent moves in this fight.
-32. Return to Tantegel and talk to the king.
+32. Return to Tantegel. The king now waits on the ground floor of the castle. Walk up to him and the ending starts.
 
 ## Sources
 

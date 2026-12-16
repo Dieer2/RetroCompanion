@@ -466,7 +466,7 @@ def touch(path, when):
 with open(os.path.join(home, "retroarch.cfg"), "w") as fh:
     fh.write('savestate_directory = ":\\states"\nsavefile_directory = "default"\nsavestates_in_content_dir = "false"\n')
 N = "Dragon Warrior (USA)"
-assert RA.save_files(exe, N) == {"states": [], "battery": None} and RA.save_files(exe, "") == {"states": [], "battery": None}
+assert RA.save_files(exe, N) == RA.save_files(exe, "") == {"states": [], "battery": None, "battery_file": None}
 touch(os.path.join(home, "states", "Mesen", N + ".state"), 1000); touch(os.path.join(home, "states", "Mesen", N + ".state7"), 3000)
 touch(os.path.join(home, "states", "FCEUmm", N + ".state12"), 2000); touch(os.path.join(home, "states", N + ".state.auto"), 500)
 touch(os.path.join(home, "states", "Mesen", N + ".state7.png"), 9000)                    # a thumbnail is not a save
@@ -474,6 +474,7 @@ touch(os.path.join(home, "states", "Mesen", "Dragon Warrior II (USA).state3"), 9
 touch(os.path.join(home, "saves", "Mesen", N + ".srm"), 2500)
 found = RA.save_files(exe, N)
 assert found["states"] == [(7, 3000.0), (12, 2000.0), (0, 1000.0), ("auto", 500.0)] and found["battery"] == 2500.0
+assert found["battery_file"].endswith(N + ".srm")
 roms = tempfile.mkdtemp(); touch(os.path.join(roms, N + ".state2"), 4000)
 assert RA.save_files(exe, N, os.path.join(roms, N + ".nes"))["states"][0] == (7, 3000.0)   # not looked for beside the ROM...
 with open(os.path.join(home, "retroarch.cfg"), "w") as fh:
@@ -509,4 +510,35 @@ assert "true form follows at once" in " ".join(P.view(G(en_id=38, en_hp=90, en_s
 assert DW.heals_needed(130, 130, 10, 40) == 8 and DW.heals_needed(100, 10, 10, 40) == 0 and DW.heals_needed(50, 50, 10, 95) is None
 P._fight = None
 print("the last fight OK")
+# the ending: seen when the hero steps in front of the king, and only once the Dragonlord is dead
+gs3 = {}; pr3 = Progress(P, gs3, lambda: None); end = [s["id"] for s in P.steps].index("ending")
+pr3.observe(G(map=4, x=10, y=8, level=20)); assert not pr3.is_done(end)                       # an ordinary visit
+pr3.observe(G(map=4, x=10, y=9, level=20, story=6)); assert not pr3.is_done(end) and "dlord" in pr3.auto
+pr3.observe(G(map=4, x=11, y=8, level=20, story=6)); assert pr3.is_done(end) and "ending" in gs3["done"]
+pr3.observe(G(map=1, x=43, y=43, level=20, story=2)); assert not pr3.is_done(end)             # an older save loaded
+path = P.route_for(G(map=1, x=48, y=48, level=20, story=6, mods=0x1B), P.steps[end]["goal"])
+assert path and path[-1] == (4, 10, 8), path and path[-1]
+# a save inside the game is told from RetroArch's own rewriting of the battery file
+class Lib:                                                              # what App.beaten / App.game_saved need
+    store, by_id, progress, dirty = Store(tempfile.mktemp()), {P.id: P}, {}, False
+    def __init__(self): self._battery = {}; self.progress = {P.id: Progress(P, self.store.game(P.id), self.store.save)}
+    beaten, game_saved = App.beaten, App.game_saved
+L = Lib(); srm = os.path.join(home, "x.srm")
+def battery(when, work=0, game=0, valid=0xC8):
+    d = bytearray(0x2000); d[3] = work; d[0x35] = valid; d[0x68] = game
+    with open(srm, "wb") as fh: fh.write(d)
+    return L.game_saved(P.id, srm, when)
+assert battery(100.0) is None and battery(110.0, work=3) is None        # there before we looked: the time is not known
+assert battery(120.0, work=3, game=1) == 120.0 and battery(130.0, work=2, game=1) == 120.0
+L._battery = {}; assert battery(140.0, work=1, game=1) == 120.0         # and it is remembered over a restart
+L.store.game(P.id).pop("battery"); assert L.game_saved(P.id, None, None) is None and battery(150.0, valid=0) is None
+assert battery(160.0, game=5) == 160.0                                  # the first save ever made
+assert L.beaten(P.id) is None
+L.progress[P.id].auto.add("dlord"); assert L.beaten(P.id) == {}
+L.store.game(P.id)["beaten"] = {"time": 50.0, "when": 900.0}; assert L.beaten(P.id)["when"] == 900.0
+b1 = {"beaten": {"time": 50.0, "when": 900.0}}
+assert snapshot({"games": {P.id: b1}})["games"][P.id] == b1
+assert merge_into(dict(b1), {"beaten": {"time": 80.0, "when": 950.0}}) == b1 == merge_into({"beaten": {"time": 80.0, "when": 950.0}}, b1)
+assert merge_into({}, b1) == b1
+print("the ending, saves inside the game, finished games OK")
 print("ALL OK")

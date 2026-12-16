@@ -1,6 +1,7 @@
 """The library window: every supported game in one place, with launch, progress, play time
 and the walkthrough. It also owns the RetroArch polling loop and opens the overlay when a
 known game is running."""
+import hashlib
 import json
 import os
 import queue
@@ -155,6 +156,7 @@ class App:
         self._ideas = None          # the open ideas window, if any
         self._saves = {}            # game id -> (looked up at, what RetroArch has saved for it)
         self._last_save = {}        # game id -> (newest save state, battery save time) seen last
+        self._battery = {}          # game id -> (battery file, its time) looked into last
         self._ra_exe = ra.find_install()
         self._update = None         # a newer release, once the check has found one
         self._upd = None            # the open update window, if any
@@ -223,9 +225,10 @@ class App:
             s.pack(fill="x")
             d = T.dot(tk, row, T.DEEP, T.DEEP)
             d.pack(side="right", padx=S3)
-            for w in (row, box, t, s, d):
+            cup = T.glyph(tk, row, "trophy", T.DEEP, T.TROPHY["gold"])      # packed once the game is finished
+            for w in (row, box, t, s, d, cup):
                 w.bind("<Button-1>", lambda e, p=p: self.select(p))
-            self.rows[p.id] = (row, box, t, s, d)
+            self.rows[p.id] = (row, box, t, s, d, cup)
         tk.Label(side, text="Games are plugins. README.md shows how to add one", bg=T.DEEP, fg=T.MUTED,
                  font=(T.FONT, 9), justify="left", anchor="w", wraplength=216).pack(fill="x", padx=S4, pady=(S4, 0))
         foot = tk.Frame(side, bg=T.DEEP)
@@ -281,6 +284,10 @@ class App:
         self.ov_btn = T.button(tk, act, "Open overlay", self.toggle_overlay)
         self.ov_btn.pack(side="left", padx=(S2, 0))
         T.button(tk, act, "Choose ROM", self.choose_rom).pack(side="left", padx=(S2, 0))
+        fin = self.fin = tk.Frame(act, bg=T.PAGE)                       # packed once the game is finished
+        T.glyph(tk, fin, "trophy", T.PAGE, T.TROPHY["gold"]).pack(side="left", padx=(0, S2))
+        self.fin_lbl = tk.Label(fin, text="", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 10))
+        self.fin_lbl.pack(side="left")
         self.msg_lbl = tk.Label(main, text="", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left",
                                 wraplength=700)
         self.msg_lbl.pack(fill="x", padx=S6)
@@ -430,20 +437,34 @@ class App:
         self.tiles["ach"].configure(text="%d / %d" % (ach.count(), len(ach.items)))
         self.conn_lbl.configure(text=conn)
         self.conn_dot.itemconfigure("d", fill=col)
-        for pid, (row, box, t, s, d) in self.rows.items():
+        for pid, (row, box, t, s, d, cup) in self.rows.items():
             q = self.by_id[pid]
             bg = T.RAISED if pid == p.id else T.DEEP
-            for w in (row, box, t, s, d):
+            for w in (row, box, t, s, d, cup):
                 w.configure(bg=bg)
             n = self.progress[pid].done_count()
             live = self.live_pid == pid
-            s.configure(text="%s · %d%% done%s" % (q.system, round(100.0 * n / max(1, len(q.steps))),
-                                                    " · running" if live else ""))
+            beaten = self.beaten(pid) is not None
+            s.configure(text="%s · %s%s" % (q.system, "finished" if beaten else
+                                            "%d%% done" % round(100.0 * n / max(1, len(q.steps))),
+                                            " · running" if live else ""))
+            if beaten and not cup.winfo_manager():
+                cup.pack(side="right")
+            elif not beaten and cup.winfo_manager():
+                cup.pack_forget()
             d.itemconfigure("d", fill=T.POS if live else bg)
         T.style_button(self.play_btn, "primary", p.accent)
         self.play_btn.configure(text="Running" if running else "Play")
         self.ov_btn.configure(text="Close overlay" if self.overlay_pid == p.id else "Open overlay")
         self.tiles["progress"].configure(text="%d / %d" % (sum(done), len(p.steps)))
+        beaten = self.beaten(p.id)
+        if beaten is None:
+            self.fin.pack_forget()
+        else:
+            self.fin_lbl.configure(text="Finished" + (
+                " " + fmt_when(beaten["when"]) if beaten.get("when") else "") + (
+                " in %s" % fmt_time(beaten["time"]) if beaten.get("time") else ""))
+            self.fin.pack(side="right")
         self.tiles["time"].configure(text=fmt_time(gs.get("playtime")))
         self.tiles["time_sub"].configure(text="\n".join(self.time_notes(p.id)))
         newest = saves["states"][0] if saves["states"] else None
@@ -464,6 +485,38 @@ class App:
             {"ach": self.fill_achievements, "about": self.fill_about}.get(self.tab, self.fill_walkthrough)()
 
     # -- play time and saves -------------------------------------------------------------
+    def beaten(self, pid):
+        """{"when", "time"} of the first time the game was finished, {} when only the fact is known (it was
+        finished before this was recorded, or ticked off by hand), None when it was not. It stays when an
+        older save is loaded and the walkthrough goes back with it."""
+        b = self.store.game(pid).get("beaten")
+        if b:
+            return b
+        p, pr = self.by_id[pid], self.progress[pid]
+        last = p.final_step or (p.steps[-1]["id"] if p.steps else None)
+        return {} if last in pr.auto or last in pr.manual else None
+
+    def game_saved(self, pid, path, when):
+        """When the player last saved inside the game, None if that is not known. The file's own time is not
+        it: RetroArch writes the file again every few seconds while the game uses that memory for its own
+        work. So the plugin picks out the saved games, and the time counts only when those have changed."""
+        gs = self.store.game(pid)
+        hit = self._battery.get(pid)
+        if hit != (path, when):
+            self._battery[pid] = (path, when)
+            part = b""
+            if path:
+                with open(path, "rb") as fh:
+                    part = self.by_id[pid].battery_part(fh.read(1 << 20))
+            if part is None:
+                gs.pop("battery", None)
+                return when
+            mark = hashlib.sha1(part).hexdigest() if part else ""
+            was = gs.get("battery")
+            if was is None or was.get("mark") != mark:          # the first look cannot tell when it was saved
+                gs["battery"] = {"mark": mark, "when": when if was is not None and mark else None}
+                self.dirty = True
+        return gs["battery"]["when"] if gs.get("battery") else when
     def total_playtime(self):
         return sum(g.get("playtime", 0) for g in self.store.data["games"].values() if isinstance(g, dict))
 
@@ -500,6 +553,8 @@ class App:
         try:
             exe = self.store.settings.get("retroarch") or self._ra_exe
             found = ra.save_files(exe, name, rom) if exe else {"states": [], "battery": None}
+            if exe and name:
+                found["battery"] = self.game_saved(pid, found["battery_file"], found["battery"])
         except Exception:                       # a folder that cannot be read must not stop the library
             found = {"states": [], "battery": None}
         self._saves[pid] = (now, found)

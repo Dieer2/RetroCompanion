@@ -7,6 +7,14 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-16", title="Version 0.13", items=[
+        "A finished game is marked in the library: a gold trophy beside it in the list, and on its page the day "
+        "and the play time it was finished in. The mark stays when you load an older save",
+        "The last step of Dragon Warrior now ticks itself off when the ending starts, so the walkthrough reaches "
+        "32 of 32. The step also leads to the right place: the king waits on the castle's ground floor",
+        "The time of the last save inside the game is now the real one. The event log no longer fills up with "
+        "saves you did not make",
+    ]),
     dict(date="2026-12-12", title="Version 0.12", items=[
         "The battle window now also shows in the last fight, against the Dragonlord's true form. Until now it "
         "stayed empty there, because the game draws that one enemy in a different way",

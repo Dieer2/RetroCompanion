@@ -182,6 +182,10 @@ CODE_FACTS = [
     (0xE58D, "AD0201 D028", "...its HP is the base HP, with no random part"),
     (0xE44F, "A5E0 C927 D008 A900 85E0 00 0207", "the true form is drawn by its own routine in bank 0"),
     (0xFCA8, "48 A900 F003", "which loads CHR bank 0 where a battle has bank 3"),
+    (0xCBF7, "A5E4 2904 D003", "the ending: looked for on every step once the Dragonlord is dead"),
+    (0xCC00, "A545 C904 D010 A53B C908 D00A A53A C90A F007 C90B F003",
+     "the ending starts on Tantegel's ground floor, at (10,8) or (11,8)"),
+    (0xCCED, "00 0E17 2088FC 4CF3CC", "after the credits the game stops until a reset"),
 ]
 
 
@@ -528,8 +532,10 @@ STEPS = [
                 "Cast HEALMORE whenever your HP is 48 or lower; the battle window counts the hits and heals left.",
                 "If your hits are small, level up first: his defense is high, so every point of strength counts."]),
     dict(id="ending", ch="8 · Charlock", title="Back to Tantegel: the end",
-         target=("Tantegel", 43, 43), goal=("tile", 0x05, 3, 4),
-         lines=["You hold the Ball of Light. Return to Tantegel Castle and talk to the king.", "Congratulations!"]),
+         target=("Tantegel", 43, 43), goal=("tile", 0x04, 10, 8),
+         lines=["You hold the Ball of Light. Return to Tantegel Castle: the king waits on the ground floor, not in "
+                "the throne room.",
+                "Walk up to him and the ending starts by itself. Congratulations!"]),
 ]
 
 
@@ -649,7 +655,7 @@ DONE = {
     "passage":  lambda g, f, v: f["passage"] or g.weapon == 7 or f["dl_dead"],
     "sword":    lambda g, f, v: g.weapon == 7,
     "dlord":    lambda g, f, v: f["dl_dead"],
-    "ending":   lambda g, f, v: False,
+    "ending":   lambda g, f, v: f["dl_dead"] and "ended" in v,
 }
 SOFT = ("cantshop", "garinham", "kol", "swamp", "rimuldar", "keys")
 
@@ -1308,6 +1314,17 @@ class DragonWarrior(GamePlugin):
         seen.add(g.map)
         if g.keys > 0 and 0x0B in seen:
             seen.add("keys")
+        # Once the Dragonlord is dead, stepping on either tile in front of the king starts the ending
+        # ($CC00), and the hero never leaves it: the game stops after the credits ($CCF3).
+        if g.story & 0x04 and g.map == 0x04 and g.y == 8 and g.x in (10, 11):
+            seen.add("ended")
+
+    def battery_part(self, data):
+        """The save files in cartridge RAM: the three "valid" bytes (0x6035) and the three saved games,
+        each stored ten times (0x6068-0x6427). The rest of it is working memory and changes all the time."""
+        if len(data) < 0x428 or 0xC8 not in data[0x35:0x38]:
+            return b""
+        return bytes(data[0x35:0x38]) + bytes(data[0x68:0x428])
 
     def step_done(self, step, g, seen):
         return bool(DONE[step["id"]](g, g.flags(), seen))
