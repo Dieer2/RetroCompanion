@@ -616,7 +616,7 @@ if sharepic.available():
 pd2 = {}; PF2 = Profile(pd2, {P.id: AC}, lambda: None); ids = sorted(AC.unlocked)[:SHOWCASE + 1]
 assert [PF2.show(P.id, i) for i in ids[:SHOWCASE]] == [""] * SHOWCASE and "Take one out" in PF2.show(P.id, ids[-1])
 assert PF2.show(P.id, ids[0]) == "" and [a["id"] for _, a in PF2.showcase()] == ids[1:SHOWCASE]
-PF2.show(P.id, "lv30"); assert "lv30" not in [a["id"] for _, a in PF2.showcase()]       # not earned: never shown
+AC.unlocked.pop("lv30", None); PF2.show(P.id, "lv30"); assert "lv30" not in [a["id"] for _, a in PF2.showcase()]   # not earned: never shown
 fig = milestone_figures(505, {"bronze": 10, "silver": 9, "gold": 4, "platinum": 0}, {P.id: {"beaten": {"when": 1}, "playtime": 36000}, "x": {"playtime": True}})
 assert fig == {"points": 505, "trophies": 23, "platinum": 0, "finished": 1, "hours": 10}
 assert [b[0] for b in badges(fig) if b[3] >= b[4]] == ["first", "p500", "end1", "h10"] and len({b[0] for b in BADGES}) == len(BADGES)
