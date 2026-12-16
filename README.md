@@ -130,6 +130,17 @@ hand, where the plugin tells adventures apart, and the play time the game was be
 A finished game has a gold trophy in the library, and its page shows when it was finished. The
 profile block adds up all games.
 
+## Share picture and box art
+
+"Share" on a game's page draws a picture (1200 x 630) of your progress: the day and the play
+time the game was finished in, or the step you are on, your achievements and best trophies.
+Copy it and paste it into a post, or save it as a PNG. It is drawn on your computer (Windows
+only) and sent nowhere.
+
+The library shows box art. No picture comes with the program: a cover is taken from
+RetroArch's own thumbnails folder, or fetched once from libretro's public collection on
+GitHub, and kept in `~/RetroCompanion/covers`. The settings switch it off.
+
 ## Ideas
 
 "Ideas" at the bottom of the sidebar, and the Ideas page of the website, list the features
@@ -186,6 +197,11 @@ The walkthrough, the map and the achievements themselves never cost anything.
 
 The profile lives in the settings file on your computer. An account is optional.
 
+Click an earned achievement on a game's page to put it into the **showcase**, the row of up to
+five trophies at the top of your profile. Under it stand the **milestones**, counted over all
+games: the first game finished, 50 achievements, 100 hours and so on. From five players up, the
+Achievements tab also tells what share of them has each achievement.
+
 The profile has a picture: one of twenty built-in portraits (drawn in code), or a PNG or GIF
 of your own, which is copied to `~/RetroCompanion` and stays on your computer. "What's new"
 at the bottom of the sidebar lists the new features with their dates; the website shows
@@ -204,6 +220,10 @@ leaderboard (player name, points, level, trophy counts; never the email address)
 leaderboard is also on the website: https://retro.dieergames.hu. What is stored and for
 how long: https://retro.dieergames.hu/privacy. "Delete account" in the profile window
 removes it all.
+
+You can switch on a **public page** of your own, `retro.dieergames.hu/p/<your name>`, in the
+profile window: level, trophies, showcase, play time and finished games, for anyone with the link. It is
+off until you switch it on, and gone at once when you switch it off.
 
 The app syncs at start, when a trophy unlocks, every five minutes while you play and when
 you quit. The password is sent once to get a sign-in token and is never stored.
@@ -243,6 +263,7 @@ A plugin provides:
 | `view(state, ctx)` | what the overlay shows: stats, battle, directions, notes, map |
 | `view()["tips"]` | `{name: [lines]}`: what a named thing is, shown when the pointer rests on a line naming it |
 | `atlas(state, ctx)` | the full-size map: every map, its marks with a status, filters (see `companion/atlas.py`) |
+| `cover` | which picture of libretro's thumbnail collection is the game's box art |
 | `summary(state)`, `banner()` | library extras |
 | `data_status()`, `prepare(rom_path)` | for tables read from the player's own ROM instead of being shipped |
 | `achievements` | list of `id`, `group`, `title`, `text`, `points`, optional `secret` |
