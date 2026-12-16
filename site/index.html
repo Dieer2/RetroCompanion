@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Retro Companion: live walkthroughs for RetroArch</title>
-<meta name="description" content="A free Windows program for RetroArch. It follows your game and keeps a live walkthrough and map in small windows above it.">
+<meta name="description" content="A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.">
 <link rel="canonical" href="https://retro.dieergames.hu/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Retro Companion">
 <meta property="og:title" content="Retro Companion: live walkthroughs for RetroArch">
-<meta property="og:description" content="A free Windows program for RetroArch. It follows your game and keeps a live walkthrough and map in small windows above it.">
+<meta property="og:description" content="A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.">
 <meta property="og:url" content="https://retro.dieergames.hu/">
 <meta property="og:image" content="https://retro.dieergames.hu/img/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/img/favicon.png">
+<link rel="alternate" type="application/rss+xml" title="What's new in Retro Companion" href="/feed.xml">
 <link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Retro Companion", "description": "A free Windows program for RetroArch. It follows your game and keeps a live walkthrough and map in small windows above it.", "url": "https://retro.dieergames.hu/", "image": "https://retro.dieergames.hu/img/share.png", "applicationCategory": "GameApplication", "operatingSystem": "Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Kemény Gergely"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Retro Companion", "description": "A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.", "url": "https://retro.dieergames.hu/", "image": "https://retro.dieergames.hu/img/share.png", "applicationCategory": "GameApplication", "operatingSystem": "Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": [{"@type": "VideoGame", "name": "Dragon Warrior", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1989", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior"}, {"@type": "VideoGame", "name": "Dragon Warrior II", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1990", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior-2"}]}</script>
 </head>
 <body>
 <header class="bar">
@@ -31,8 +32,8 @@
       <h1>Live walkthroughs for RetroArch players</h1>
       <p class="lead">Retro Companion is a free Windows program. It reads the game you are playing in RetroArch
         and follows your progress. The walkthrough and a map stay in small windows above the game.</p>
-      <p class="lead">Each game comes as a plugin with its own walkthrough and achievements. The first one is
-        Dragon Warrior. More games are coming soon.</p>
+      <p class="lead">Each game comes as a plugin with its own walkthrough and achievements. The first two are
+        <a class="ext" href="#games">Dragon Warrior and Dragon Warrior&nbsp;II</a>.</p>
       <div class="get">
         <a class="btn" href="/api/download" rel="noopener">Download on GitHub</a>
         <span class="meta">Version {{VERSION}} · Windows · free · <a href="/news">what's new</a></span>
@@ -62,6 +63,19 @@
     </div>
   </section>
 
+  <section id="games" class="games-home">
+    <h2>Games</h2>
+    <p class="sub">The maps and monster tables are read from your own ROM. No game data comes with the program.</p>
+    <div class="games">
+      <a class="game" href="/games/dragon-warrior"><strong>Dragon Warrior</strong><span class="mono">NES · 1989</span>
+        <em>A walkthrough of 32 steps that follows your play, a live map with routes, a battle window, item tips
+          and 50 achievements.</em></a>
+      <a class="game" href="/games/dragon-warrior-2"><strong>Dragon Warrior II</strong><span class="mono">NES · 1990</span>
+        <em>A walkthrough of 56 steps, maps with routes by land and sea, a battle window for groups, item and
+          shop details and 58 achievements.</em></a>
+    </div>
+  </section>
+
   <section class="ingame">
     <h2>In a real game</h2>
     <p class="sub">Dragon Warrior in RetroArch on step 5 of 32. The windows show the step and the route to
@@ -85,40 +99,48 @@
       <div><h3>Map and route</h3>
         <p>A live map shows where you are. It draws the way to the next goal, across towns and dungeon floors.</p></div>
       <div><h3>Battle details</h3>
-        <p>In a fight you see the enemy's HP and the damage both sides can do. It also shows how likely SLEEP is
-          to work on that enemy.</p></div>
+        <p>In a fight you see the enemy's HP and the damage both sides can do. In Dragon Warrior it also shows how
+          likely SLEEP is to work on that enemy.</p></div>
+      <div><h3>Item and spell tips</h3>
+        <p>Rest the pointer on a weapon, an item or a spell named in the overlay. A small window beside it tells
+          what it does, what it costs and where it is sold.</p></div>
       <div><h3>Windows above the game</h3>
         <p>Each part is a small window of its own. You can move each window and change its size. Folded, it
-          shows only its title bar. The windows stay above RetroArch in windowed fullscreen.</p></div>
+          shows only its title bar. In compact form it is a thin strip with the main figures. The windows
+          stay above RetroArch in windowed fullscreen.</p></div>
       <div><h3>Achievements and trophies</h3>
-        <p>Every game has its own achievements, and each one is also a trophy graded by its points. Finishing all
-          achievements of a game earns its platinum trophy.</p></div>
+        <p>Every game has its own achievements, and each one is also a trophy graded by its points. Earning all
+          achievements of a game adds its platinum trophy. You pick up to five for the showcase on your
+          profile.</p></div>
       <div><h3>Levels and a points shop</h3>
-        <p>Points from every game add up to your level. You can spend them in the app on colour themes and an extra
-          overlay window.</p></div>
+        <p>Points from every game add up to your level. You can spend them in the app on colour themes,
+          achievement sounds, frames for your profile picture and an extra overlay window.</p></div>
       <div><h3>Account and leaderboard</h3>
         <p>With a free account your trophies follow you to any computer you sign in on. The leaderboard below
           lists every player's points.</p></div>
+      <div><h3>Share picture and public page</h3>
+        <p>The app draws a picture of your progress to paste into a post. It is drawn on your computer and sent
+          nowhere. With an account you can also switch on a public page with your level, trophies, play time and
+          finished games. Anyone with the link can open it. It is off until you switch it on.</p></div>
       <div><h3>Game library</h3>
-        <p>The library keeps play time and progress for each game. With your own MobyGames API key it also shows
-          release dates and descriptions.</p></div>
+        <p>The library keeps play time and progress for each game and shows its box art, taken from RetroArch's
+          thumbnails or libretro's public collection. With your own MobyGames API key it also shows release dates
+          and descriptions.</p></div>
     </div>
   </section>
 
   <section class="first">
     <div class="first-copy">
-      <h2>First game: Dragon Warrior</h2>
-      <p class="sub">The NES original from 1989. The walkthrough has 32 steps from the throne room to the
-        Dragonlord, and the game has 50 achievements worth 940 points.</p>
+      <h2>Before you download</h2>
       <dl class="facts">
-        <div><dt>Game</dt><dd>Dragon Warrior (USA) · NES</dd></div>
+        <div><dt>Games</dt><dd>Dragon Warrior (USA) and Dragon Warrior&nbsp;II (USA), both for the NES</dd></div>
         <div><dt>Emulator</dt><dd>RetroArch with the Mesen core</dd></div>
         <div><dt>System</dt><dd>Windows</dd></div>
         <div><dt>Price</dt><dd>Free</dd></div>
         <div><dt>Source</dt><dd><a class="ext" href="https://github.com/Dieer2/RetroCompanion" rel="noopener">Open on GitHub</a>, MIT license</dd></div>
       </dl>
-      <p class="status">You need your own copy of the game. On first start the app asks for the ROM file and
-        reads the maps and monster tables from it.</p>
+      <p class="status">You need your own copy of each game you want to play. The app asks for its ROM file once
+        and reads the maps and monster tables from it.</p>
       <p class="status">The download is on the project's
         <a class="ext" href="https://github.com/Dieer2/RetroCompanion/releases/latest" rel="noopener">release page on GitHub</a>.
         The file is built there from the public source, and its SHA-256 is listed next to it. The program is not

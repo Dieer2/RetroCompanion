@@ -7,6 +7,20 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-16", title="Version 0.14", items=[
+        "The second game is here: Dragon Warrior II. A walkthrough of 56 steps, 58 achievements, and the route to the "
+        "next goal on every map, by ship too. The battle window follows a whole group of enemies and tells who could "
+        "fall this turn. The maps, monsters, shops and items are read from your own ROM. This game is new in the "
+        "program and has not been played through in RetroArch with it yet: if something looks wrong, tell us under Ideas",
+        "Share: a picture of your progress in a game, ready to paste into a post. It is drawn on your computer and "
+        "sent nowhere",
+        "Box art in the library, taken from RetroArch's own thumbnails or from libretro's public collection",
+        "The profile window has a showcase for up to five trophies, and milestones that count across all games",
+        "With an account you can switch on a public page with your level, trophies, play time and finished games. It "
+        "is off until you switch it on",
+        "Every achievement can show how many players have earned it, once at least five players have the game",
+        "The full map keeps its filters in place when a description is long: the text scrolls instead",
+    ]),
     dict(date="2026-12-16", title="Version 0.13", items=[
         "A finished game is marked in the library: a gold trophy beside it in the list, and on its page the day "
         "and the play time it was finished in. The mark stays when you load an older save",

@@ -7,6 +7,13 @@
   <description>New versions of the free walkthrough overlay for RetroArch, new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.14</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-16 Version 0.14</guid>
+    <pubDate>Wed, 16 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The second game is here: Dragon Warrior II. A walkthrough of 56 steps, 58 achievements, and the route to the next goal on every map, by ship too. The battle window follows a whole group of enemies and tells who could fall this turn. The maps, monsters, shops and items are read from your own ROM. This game is new in the program and has not been played through in RetroArch with it yet: if something looks wrong, tell us under Ideas&lt;/li&gt;&lt;li&gt;Share: a picture of your progress in a game, ready to paste into a post. It is drawn on your computer and sent nowhere&lt;/li&gt;&lt;li&gt;Box art in the library, taken from RetroArch&#x27;s own thumbnails or from libretro&#x27;s public collection&lt;/li&gt;&lt;li&gt;The profile window has a showcase for up to five trophies, and milestones that count across all games&lt;/li&gt;&lt;li&gt;With an account you can switch on a public page with your level, trophies, play time and finished games. It is off until you switch it on&lt;/li&gt;&lt;li&gt;Every achievement can show how many players have earned it, once at least five players have the game&lt;/li&gt;&lt;li&gt;The full map keeps its filters in place when a description is long: the text scrolls instead&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.13</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-16 Version 0.13</guid>

@@ -142,6 +142,7 @@ tbody tr:first-child .name { color: var(--accent); }
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3.5H11V7L8 9.5 5 7ZM8 9.5V12M5.5 12.5H10.5'/%3E%3C/svg%3E") center / contain no-repeat; }
 .cup.bronze { background: #c08a5a; } .cup.silver { background: #b9bdc4; } .cup.gold { background: #e3b84b; } .cup.platinum { background: #9fd6e0; }
 .doc h3 { font-weight: 400; font-size: 18px; margin: 24px 0 8px; }
+.games-home { padding: 0 0 96px; }
 .games-home .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
 .games-home .game { display: block; background: var(--card); border: 1px solid var(--hair); border-radius: 14px; padding: 24px; }
 .game strong { display: block; font-weight: 400; font-size: 20px; }

@@ -4,7 +4,7 @@ A game library with live walkthrough overlays for RetroArch. Pick a game, press 
 always-on-top overlay follows what happens in the game by reading its memory: next step,
 route on a live map, enemy stats in battle, your own stats.
 
-Included game: **Dragon Warrior** (NES, 1989).
+Included games: **Dragon Warrior** (NES, 1989) and **Dragon Warrior II** (NES, 1990).
 
 ![Dragon Warrior running in RetroArch with the overlay windows around it: the current walkthrough step, the hero's stats, achievements, monster notes, the map with the route, and the event log](site/img/in-game.png)
 
