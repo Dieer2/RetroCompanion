@@ -32,6 +32,18 @@ SIDE = 320             # width of the column beside the map
 LABEL_Z = 12           # the names of small things (chests, stairs) show from this zoom
 
 
+def runs(path):
+    """A route as the pieces that can be drawn: it breaks where one step is a jump (a travel door, or the
+    edge of a world that goes round)."""
+    out = []
+    for p in path:
+        if out and abs(p[0] - out[-1][-1][0]) + abs(p[1] - out[-1][-1][1]) <= 2:
+            out[-1].append(p)
+        else:
+            out.append([p])
+    return [r for r in out if len(r) >= 2]
+
+
 class Atlas:
     def __init__(self, ov, data):
         tk = self.tk = ov.tk
@@ -385,9 +397,9 @@ class Atlas:
             for x0, y0, x1, y1, _ in mp.get("areas", ()):
                 c.create_rectangle(x0 * z, y0 * z, (x1 + 1) * z, (y1 + 1) * z, outline="#12110f", dash=(4, 4), tags="o")
         path = mp.get("path") or ()
-        if self.on("route") and len(path) >= 2:
+        for piece in runs(path) if self.on("route") else ():
             flat = []
-            for x, y in path:
+            for x, y in piece:
                 flat.extend(pos(x, y))
             c.create_line(*flat, fill="#12110f", width=max(4, z // 3 + 2), capstyle="round", joinstyle="round", tags="o")
             c.create_line(*flat, fill=T.ROUTE, width=max(2, z // 3), capstyle="round", joinstyle="round", tags="o")

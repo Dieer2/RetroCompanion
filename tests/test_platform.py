@@ -327,6 +327,10 @@ def G(**k):
 g = G(en_id=0, en_hp=245, en_stats=EN[0], chr=3); assert g.en_hp == 0 and g.in_battle
 P._fight = (0, 3); b = P.view(g, Ctx(P.steps[0], 0, False))["battle"]
 assert b["title"] == "SLIME   defeated" and b["frac"] == 0 and "more hit" not in " ".join(b["lines"])
+P._fight = None; b = P.view(G(en_id=0, en_hp=0, en_stats=EN[0], chr=3), Ctx(P.steps[0], 0, False))["battle"]
+assert b["title"] == "SLIME   draws near" and b["frac"] == 1.0            # the fight starts before the HP byte is filled
+from companion.atlas import runs
+assert runs([(1, 1), (2, 1), (3, 1), (60, 9), (60, 10), (0, 0)]) == [[(1, 1), (2, 1), (3, 1)], [(60, 9), (60, 10)]] and runs([]) == []
 g = G(en_id=0, en_hp=3, en_stats=EN[0], chr=3); assert g.en_hp == 3
 assert "HP 3 / 3" in P.view(g, Ctx(P.steps[0], 0, False))["battle"]["title"]
 assert G(en_id=35, en_hp=160, en_stats=EN[35], chr=3).en_hp == 160           # the Stoneman's full 160 is real

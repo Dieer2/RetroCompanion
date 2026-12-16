@@ -41,7 +41,7 @@ from tkinter import font as tkfont
 
 from . import sound
 from . import theme as T
-from .atlas import Atlas
+from .atlas import Atlas, runs
 from .profile import grade
 
 WIDTH = 380            # default module width
@@ -139,8 +139,7 @@ class MapView:
             if vis(x, y) and z >= 9:
                 px, py = pos(x, y)
                 c.create_text(px, py, text=text, fill="#000000", font=(T.MONO, max(6, z - 4)))
-        pts = [p for p in spec.get("path", ()) if vis(*p)]
-        if len(pts) >= 2:
+        for pts in runs([p for p in spec.get("path", ()) if vis(*p)]):
             flat = []
             for x, y in pts:
                 flat.extend(pos(x, y))

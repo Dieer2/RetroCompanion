@@ -1189,8 +1189,8 @@ def boss_lines(g, worst, hit):
     if need is None:
         out.append("He takes about %d HP a turn, more than HEALMORE gives back." % round(per_turn))
     else:
-        out.append("About %d more hits and %d HEALMORE to go · your MP is enough for %d%s" % (
-            -(-g.en_hp // hit), need, have, "" if have >= need else ": too few, it will be close"))
+        out.append("About %s and %d HEALMORE to go · your MP is enough for %d%s" % (
+            "1 more hit" if -(-g.en_hp // hit) == 1 else "%d more hits" % -(-g.en_hp // hit), need, have, "" if have >= need else ": too few, it will be close"))
     return out
 
 
@@ -1632,9 +1632,10 @@ class DragonWarrior(GamePlugin):
             if not self._fight or self._fight[0] != g.en_id or g.en_hp > self._fight[1]:
                 self._fight = (g.en_id, g.en_hp)
             mx = max(1, self._fight[1])
-            hp = "HP %d / %d" % (g.en_hp, mx) if g.en_hp > 0 else "defeated"
+            # the HP byte is filled only once the enemy is on the screen: 0 before that is not a victory
+            hp = "HP %d / %d" % (g.en_hp, mx) if g.en_hp > 0 else "defeated" if self._fight[1] else "draws near"
             v["battle"] = {"title": "%s   %s" % (ENEMIES[g.en_id].upper(), hp),
-                           "frac": g.en_hp / float(mx), "lines": battle_lines(g, mx)}
+                           "frac": g.en_hp / float(mx) if self._fight[1] else 1.0, "lines": battle_lines(g, mx)}
             if g.en_stats:
                 v["battle"]["short"] = "you hit %d-%d · it hits %d-%d" % (
                     hero_damage(g.atk, g.en_stats[1]) + enemy_damage(g.en_stats[0], g.dfn))
