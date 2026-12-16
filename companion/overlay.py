@@ -172,6 +172,7 @@ class Panel:
         self._key = self._geom = None
         self._labels = []
         self._irows = []
+        self._gauges = []
 
         win = self.win = tk.Toplevel(ov.master)
         win.withdraw()
@@ -350,6 +351,18 @@ class Panel:
             self._irows.append((f, c, lbl))
         return self._irows[i]
 
+    def _gauge(self, i):
+        """A line of text with its own thin bar under it: one enemy of a group, one member of a party."""
+        while len(self._gauges) <= i:
+            f = self.tk.Frame(self.body, bg=T.CARD)
+            lbl = self.tk.Label(f, bg=T.CARD, justify="left", anchor="w")
+            lbl.pack(fill="x")
+            c = self.tk.Canvas(f, height=4, bg=T.RAISED, highlightthickness=0)
+            c.pack(anchor="w", pady=(1, 0))
+            self._hover(lbl)
+            self._gauges.append((f, lbl, c))
+        return self._gauges[i]
+
     def _hover(self, lbl):
         """The pointer on a line shows what the things named in it are."""
         lbl.bind("<Enter>", lambda e, l=lbl: self.ov.tip_show(self, l, e), add="+")
@@ -358,7 +371,8 @@ class Panel:
 
     def set(self, title, rows, dot=None, short=None):
         """rows: [R(...)]; an empty list hides the module. A row of kind "irow" has the value
-        (icon or None, tint, text style, text): the icon sits in a column of its own. short = (icon, text, rows, tint) is the
+        (icon or None, tint, text style, text): the icon sits in a column of its own. One of kind "gauge" has
+        (text, fraction, text style) and draws a bar under its text. short = (icon, text, rows, tint) is the
         compact form: one strip with an icon and the main figures, then at most a row or two."""
         if not rows:
             self.hide()
@@ -398,7 +412,7 @@ class Panel:
             if small or not self.collapsed:
                 wrap = self.w - 2 - 2 * PAD
                 room = None if fixed is None else max(0, fixed - chrome)
-                used = iused = 0
+                used = iused = gused = 0
                 if small:
                     self.sicon.delete("all")
                     for pts in T.ICONS[icon]:
@@ -417,6 +431,17 @@ class Panel:
                         self.bar.delete("all")
                         self.bar.create_rectangle(0, 0, int(wrap * max(0.0, min(1.0, value))), 6, fill=T.TEXT2, outline="")
                         self.bar.pack(padx=PAD, pady=(top, 0), anchor="w")
+                    elif kind == "gauge":
+                        text, frac, style = value
+                        f, lbl, c = self._gauge(gused)
+                        gused += 1
+                        fg, font = styles[style]
+                        lbl.configure(text=text, fg=fg, font=font, wraplength=wrap)
+                        c.configure(width=wrap)
+                        c.delete("all")
+                        c.create_rectangle(0, 0, int(wrap * max(0.0, min(1.0, frac))), 4, outline="",
+                                           fill=T.NEG if style == "warn" else T.TEXT2)
+                        f.pack(fill="x", padx=PAD, pady=(top, 0))
                     elif kind == "irow":
                         icon, tint, style, text = value
                         f, c, lbl = self._irow(iused)
@@ -975,6 +1000,7 @@ class Overlay:
         rows = []
         if g is not None and self.show["self"]:
             rows = [R("strong", x) for x in (pv.get("stats"),) if x]
+            rows += [R("gauge", x, T.S2 if rows or i else 0) for i, x in enumerate(pv.get("party", ()))]
             rows += [R("body", x) for x in (pv.get("gear"),) if x]
             rows += [R("meta", x, T.S2 if i == 0 else T.S1) for i, x in enumerate(pv.get("self", ()))]
             rows += [R("meta", x, T.S2 if i == 0 else T.S1) for i, x in enumerate(self.info)]
@@ -987,10 +1013,12 @@ class Overlay:
         if b:
             if b.get("frac") is not None:
                 rows.append(R("bar", b["frac"]))
+            rows += [R("gauge", x, T.S2 if rows or i else 0) for i, x in enumerate(b.get("foes", ()))]
             rows += [R("body", x, T.S2 if i == 0 else T.S1) for i, x in enumerate(b.get("lines", ()))]
             rows = rows or [R("body", "In battle")]
         P["battle"].set(b["title"] if b else "", rows,
                         short=("sword", b["title"], ([R("bar", b["frac"], T.S1)] if b.get("frac") is not None else [])
+                               + [R("gauge", x, T.S1) for x in b.get("foes", ())]
                                + ([R("mono", b["short"], T.S1)] if b.get("short") else []), None) if b else None)
 
         spec = pv.get("map") if self.show["map"] else None

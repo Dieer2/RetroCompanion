@@ -108,7 +108,9 @@ class GamePlugin:
              stats     str            main stat line
              gear      str            secondary line
              self      [str]          'my stats' panel
-             battle    {title, frac, lines}
+             party     [(text, fraction, style)]   members of a party, each with a bar of its own;
+                                      style: "body", "strong", or "warn" for one in danger
+             battle    {title, frac, lines, foes}   foes: the same shape as party, one per enemy
              nav       [str]          directions for the shown step
              warn      [str]
              notes     [str]          notes about the current place
