@@ -492,6 +492,9 @@ if os.path.isfile(rom_path):
                                         for k in people)
     assert faces["hero"] != faces["hero0"] and faces["gwaelin"] != faces["carry"]
     assert len([k for k in faces if k.startswith("en")]) == 39 and all(len(faces["en%d" % n]["rows"]) <= 64 for n in range(39))
+    sl = faces["en0"]                                   # the slime: its face in front of the shadow, black behind it
+    assert sl["palette"]["."] == "#000000" and "#fcfcfc" in sl["palette"].values()
+    assert faces["en28"]["palette"]["."] != "#000000"   # the all-black Demon Knight gets grey behind it
     print("profile pictures from the ROM OK (12 people, 39 monsters)")
 # monsters open after their first defeat, the Dragonlord's first form with his achievement
 av = {a["id"]: a for a in P.avatars({"kills": {"3": 2}})}

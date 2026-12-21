@@ -52,7 +52,8 @@ FACES = (
 # palette); an entry without its top bit is drawn mirrored. The 12 palette bytes per enemy are EnSPPals
 # (bank 0 $9AAF), the tiles the sprite half of CHR bank 3. 38 is the Dragonlord's first form; his true form
 # is drawn on the background and is not here. A monster's picture opens once it has been defeated.
-EN_SPRITES, EN_PALS, EN_CHR, EN_BG = 0x99E4, 0x9AAF, 0x3000, "#a4e4fc"
+EN_SPRITES, EN_PALS, EN_CHR, EN_BG = 0x99E4, 0x9AAF, 0x3000, "#000000"
+FACES_VERSION = 2               # raise it when the pictures change: the saved ones are read from the ROM again
 FINGERPRINT = "d03621c52bc56fc88ab0e0b70a220a5b8dedc7149bd8c49c26d1bedce164c12e"
 DATA = None          # the tables, once loaded
 
@@ -1384,14 +1385,14 @@ class DragonWarrior(GamePlugin):
             with open(path, "rb") as fh:
                 faces = extract_faces(fh.read(0x20000))
             with open(FACES_FILE + ".tmp", "w", encoding="utf-8") as fh:
-                json.dump(faces, fh, separators=(",", ":"))
+                json.dump(dict(faces, _v=FACES_VERSION), fh, separators=(",", ":"))
             os.replace(FACES_FILE + ".tmp", FACES_FILE)
             self._faces = faces
         except (OSError, ValueError, IndexError):
             pass
 
     def wants_rom(self):
-        return bool(self.data_status()) or "en0" not in (load_faces() or {})
+        return bool(self.data_status()) or (load_faces() or {}).get("_v") != FACES_VERSION
 
     def avatars(self, memo=None):
         kills = (memo or {}).get("kills", {})

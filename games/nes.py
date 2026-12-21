@@ -84,7 +84,7 @@ def sheet(pictures, cols, cell, bg):
 
 def sprites(chr_data, base, parts, palettes, bg="#000000", pad=2, square=True):
     """A figure made of loose 8 x 8 sprites: parts are (tile number, x, y, attribute byte) in pixels,
-    any origin. Returns dict(rows, palette), cropped to the figure with pad pixels round it and, when
+    any origin, in the console's order (where two overlap, the earlier one shows). Returns dict(rows, palette), cropped to the figure with pad pixels round it and, when
     square, centred across and standing on the bottom of a square."""
     px = {}
     for num, x, y, attr in parts:
@@ -97,7 +97,7 @@ def sprites(chr_data, base, parts, palettes, bg="#000000", pad=2, square=True):
         for yy in range(8):
             for xx in range(8):
                 c = t[yy][xx]
-                if c:
+                if c and (x + xx, y + yy) not in px:      # as on the console: the earlier sprite is in front
                     px[(x + xx, y + yy)] = palettes[p][c - 1] & 0x3F
     if not px:
         return None
@@ -110,6 +110,8 @@ def sprites(chr_data, base, parts, palettes, bg="#000000", pad=2, square=True):
         ox -= (side - w) // 2
         oy -= side - h
         w = h = side
+    if all(RGB[c] == bg for c in px.values()):
+        bg = RGB[0x00]                  # a figure all in the background colour (a black silhouette): grey behind it
     keys, pal = {}, {".": bg}
     rows = []
     for y in range(h):
