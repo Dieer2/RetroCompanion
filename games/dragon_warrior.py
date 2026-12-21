@@ -1258,6 +1258,9 @@ class DragonWarrior(GamePlugin):
              "Rainbow Bridge and defeat the Dragonlord.")
     accent = "#f2c14e"
     cores = ("mesen", "fceumm", "nestopia")
+    # Mesen's "Auto" aspect (the default) gives the NES picture its NTSC pixel shape, 8:7: 256 * 8/7 by 240.
+    # Measured on the owner's RetroArch (2026-12-21): a 1032 px tall picture was about 1260 px wide.
+    aspect = 256 * 8 / 7.0 / 240
     rom_exts = (".nes",)
     # 3b3f88f0 is the owner's "Dragon Warrior (USA).nes" as a whole file (iNES header included);
     # its tables give FINGERPRINT. The other two are other dumps/revisions, not re-checked.

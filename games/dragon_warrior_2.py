@@ -39,6 +39,9 @@ class DragonWarrior2(GamePlugin):
              "gather the five crests and climb to the plateau of Rhone.")
     accent = "#7fb2e5"
     cores = ("mesen", "fceumm", "nestopia")
+    # Mesen's "Auto" aspect (the default) gives the NES picture its NTSC pixel shape, 8:7: 256 * 8/7 by 240.
+    # Measured on the owner's RetroArch (2026-12-21): a 1032 px tall picture was about 1260 px wide.
+    aspect = 256 * 8 / 7.0 / 240
     rom_exts = (".nes",)
     crc32 = ("8c5a784e", "e9f5be99")       # the owner's file without a header; the same with a plain iNES header
     name_pattern = r"^dragon warrior[\s_\-]*(ii|2)(?![a-z0-9])"

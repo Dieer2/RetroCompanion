@@ -126,6 +126,10 @@ def fmt_when(ts):
     return time.strftime("%Y-%m-%d", lt)
 
 
+LAYOUTS = {"docked": "Game at the left in a window as wide as its picture, the overlay beside it",
+           "window": "Game in a borderless window over the screen, the overlay on top of it",
+           "fullscreen": "As RetroArch is set up (fullscreen: the overlay on top of it)"}
+
 class App:
     def __init__(self, store=None, port=None):
         import tkinter as tk
@@ -1741,7 +1745,7 @@ class App:
             return self.say("Close the RetroArch started earlier first: its settings are put back when it closes.",
                             error=True)
         try:
-            _, undo = ra.launch(exe, core, rom, self.port, window=self.store.settings.get("ra_window", True))
+            _, undo = ra.launch(exe, core, rom, self.port, window=self.screen_plan(p)[0])
         except OSError as exc:
             return self.say("Could not start RetroArch: %s" % exc, error=True)
         self.store.settings["ra_undo"] = undo
@@ -1749,6 +1753,25 @@ class App:
         self.store.save()
         self.forced, self.dismissed = p.id, None
         self.say("Starting RetroArch with the %s core…" % name)
+
+    def layout_choice(self):
+        """docked: the game's window at the left, the modules beside it; window: the game over the work area, the
+        modules over it; fullscreen: RetroArch as its own settings say."""
+        s = self.store.settings
+        lay = s.get("ra_layout") or ("window" if s.get("ra_window", True) else "fullscreen")
+        return lay if lay in LAYOUTS else "docked"
+
+    def screen_plan(self, p):
+        """(the rectangle for RetroArch's window or None, the strip for the overlay modules or None)."""
+        lay = self.layout_choice()
+        area = ra.work_area()
+        if lay == "fullscreen" or not area:
+            return None, None
+        if lay == "docked":
+            split = ra.dock_split(area, p.aspect)
+            if split:
+                return split
+        return area, None
 
     def put_back_ra(self, force=False):
         """Once the RetroArch started with Play has closed, give its config file back the values Play's
@@ -1780,7 +1803,8 @@ class App:
         self.overlay = Overlay(self.tk, self.root, p, self.progress[pid], ui, self.mark_dirty, self.overlay_closed,
                                ach=self.ach[pid], modules=self.profile.modules(),
                                log=self.store.game(pid).setdefault("log", []),
-                               look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")})
+                               look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")},
+                               dock=self.screen_plan(p)[1])
         self.overlay_pid = pid
 
     def overlay_closed(self):
@@ -1795,7 +1819,7 @@ class App:
         if getattr(self, "_settings", None) and self._settings.winfo_exists():
             self._settings.lift()
             return
-        S2, S4, S6 = T.S2, T.S4, T.S6
+        S1, S2, S4, S6 = T.S1, T.S2, T.S4, T.S6
         win = self._settings = tk.Toplevel(self.root)
         win.title("Settings")
         win.configure(bg=T.PAGE)
@@ -1807,7 +1831,7 @@ class App:
         auto = tk.BooleanVar(value=s.get("auto_overlay", True))
         ra_msg = tk.BooleanVar(value=s.get("ra_msg", True))
         ra_shot = tk.BooleanVar(value=s.get("ra_shot", False))
-        ra_win = tk.BooleanVar(value=s.get("ra_window", True))
+        lay = tk.StringVar(value=self.layout_choice())
         disc = tk.BooleanVar(value=s.get("discord", False))
         disc_app = tk.StringVar(value=s.get("discord_app", ""))
         lab = lambda text, fg=T.MUTED, **kw: tk.Label(win, text=text, bg=T.PAGE, fg=fg, font=(T.FONT, 9), anchor="w",
@@ -1850,8 +1874,15 @@ class App:
                        font=(T.FONT, 10), anchor="w", bd=0, highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S6, 0))
         upd = tk.BooleanVar(value=s.get("update_check", True))
         cov = tk.BooleanVar(value=s.get("covers", True))
-        for var, text in ((ra_win, "Play starts RetroArch in a borderless window instead of fullscreen"),
-                          (upd, "Look for a new version when the program starts"),
+        lab("Where the game and the overlay go when Play starts a game").pack(fill="x", padx=S6, pady=(S6, S1))
+        for value, text in LAYOUTS.items():
+            tk.Radiobutton(win, text=text, variable=lay, value=value, bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED,
+                           activebackground=T.PAGE, activeforeground=T.TEXT, font=(T.FONT, 10), anchor="w", bd=0,
+                           highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S1, 0))
+        lab("Over fullscreen RetroArch each change of an overlay module can cost the game a few frames; beside "
+            "the game or in a window it does not. Your retroarch.cfg gets its own settings back when RetroArch "
+            "closes", wraplength=590).pack(fill="x", padx=S6, pady=(S2, S4))
+        for var, text in ((upd, "Look for a new version when the program starts"),
                           (cov, "Show box art in the library, fetched once from libretro's public collection"),
                           (ra_msg, "Show an earned achievement as a message inside RetroArch too"),
                           (ra_shot, "Save a RetroArch screenshot when an achievement is earned"),
@@ -1859,9 +1890,6 @@ class App:
             tk.Checkbutton(win, text=text, variable=var, bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED,
                            activebackground=T.PAGE, activeforeground=T.TEXT, font=(T.FONT, 10), anchor="w", bd=0,
                            highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S2, 0))
-        lab("In a window the overlay does not slow the game down: over fullscreen RetroArch each change of an "
-            "overlay module can cost the game a few frames. Your retroarch.cfg gets its own settings back when "
-            "RetroArch closes", wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
         lab("The message helps in exclusive fullscreen, where the overlay cannot show. Discord shows the game, "
             "your level and place, and the step you are on; it works through the Discord program on this computer",
             wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
@@ -1893,7 +1921,10 @@ class App:
             s["moby_key"] = mkey.get().strip()
             s["ra_msg"], s["ra_shot"], s["discord"] = bool(ra_msg.get()), bool(ra_shot.get()), bool(disc.get())
             s["update_check"] = bool(upd.get())
-            s["ra_window"] = bool(ra_win.get())
+            s["ra_layout"] = lay.get()
+            s.pop("ra_window", None)
+            if self.overlay:
+                self.overlay.set_dock(self.screen_plan(self.overlay.p)[1])
             s["covers"] = bool(cov.get())
             for pid in self.arts:
                 self.show_cover(pid)

@@ -25,6 +25,7 @@ class GamePlugin:
     blurb = ""            # one or two sentences for the game page
     accent = "#f2c14e"
     cores = ()            # libretro core names, best first, e.g. ("mesen", "fceumm")
+    aspect = 4 / 3.0      # width / height of the picture RetroArch shows (sizes the game window beside the modules)
     rom_exts = ()         # e.g. (".nes",)
     crc32 = ()            # content CRCs as RetroArch reports them (lowercase hex)
     name_pattern = ""     # regex matched against the lowercase content name

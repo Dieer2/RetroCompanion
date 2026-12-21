@@ -259,6 +259,16 @@ def work_area():
     return r.left, r.top, w, h
 
 
+def dock_split(area, aspect, min_strip=500):
+    """The work area cut in two: the game's window at the left, as wide as its picture, and the strip beside it
+    for the overlay modules. None when the strip would be narrower than min_strip (a narrow or 4:3 screen)."""
+    x, y, w, h = area
+    gw = int(round(h * aspect))
+    if w - gw < min_strip:
+        return None
+    return (x, y, gw, h), (x + gw, y, w - gw, h)
+
+
 def window_settings(area):
     """RetroArch in a borderless window over the work area. Over a fullscreen RetroArch every change of an
     overlay window made Windows switch between drawing the game directly and composing the screen, and the
@@ -339,15 +349,14 @@ def running(pid):
     return bool(ok) and code.value == 259            # STILL_ACTIVE
 
 
-def launch(exe, core_path, rom, port=DEFAULT_PORT, window=False):
-    """Start RetroArch with a core and content. Network commands (and, with window=True, a borderless window
-    over the work area) are switched on for this session through an appended config file. RetroArch copies
-    them into its own retroarch.cfg when it closes, so this returns (process, undo): give undo to put_back()
-    once the process has ended."""
+def launch(exe, core_path, rom, port=DEFAULT_PORT, window=None):
+    """Start RetroArch with a core and content. Network commands (and, with window=(x, y, w, h), a borderless
+    window there) are switched on for this session through an appended config file. RetroArch copies them into
+    its own retroarch.cfg when it closes, so this returns (process, undo): give undo to put_back() once the
+    process has ended."""
     settings = {"network_cmd_enable": "true", "network_cmd_port": str(port)}
-    area = work_area() if window else None
-    if area:
-        settings.update(window_settings(area))
+    if window:
+        settings.update(window_settings(window))
     extra = os.path.join(os.path.expanduser("~"), ".retro_companion_retroarch.cfg")
     with open(extra, "w", encoding="utf-8") as fh:
         fh.write("".join('%s = "%s"\n' % kv for kv in settings.items()))

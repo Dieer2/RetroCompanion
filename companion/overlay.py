@@ -53,6 +53,7 @@ TOAST_MS = 7000        # how long an "achievement unlocked" pop-up stays up
 TOGGLE = {"hero": "self", "battle": "battle", "map": "map", "notes": "loc", "tracker": "tracker",
           "ach": "ach", "log": "log"}       # module -> show flag
 LOG_ROWS = 40          # how many log lines the module shows (the store keeps more)
+LIST_MIN = 120         # beside the game: the least height a list module gets
 LIST_H = 300           # height limit of the list modules until the player sets one
 
 
@@ -182,6 +183,7 @@ class Panel:
         self.shown = False
         self._key = self._geom = self._shape = None
         self._hold = (None, 0)      # (what the height was held for, the height): see set()
+        self.dock_cap = None        # beside the game: the height a list module may take (Overlay.layout)
         self._labels = []
         self._irows = []
         self._gauges = []
@@ -270,7 +272,9 @@ class Panel:
         self.ov.action("quit" if self.name == "guide" else TOGGLE[self.name])
 
     def width(self):
-        """Full size and compact keep their own widths."""
+        """Full size and compact keep their own widths; docked beside the game, the column sets it."""
+        if self.ov.dock:
+            return self.ov.dock_cols()[1]
         key, default, low = ("cw", CWIDTH, self.CMINW) if self.compact else ("w", WIDTH, self.MINW)
         return max(low, min(self.MAXW, int(self.cfg.get(key, default))))
 
@@ -296,6 +300,8 @@ class Panel:
         self._drag = (e.x_root - self.win.winfo_x(), e.y_root - self.win.winfo_y())
 
     def drag_move(self, e):
+        if self.ov.dock:
+            return                  # docked beside the game: the column places it
         x, y = e.x_root - self._drag[0], e.y_root - self._drag[1]
         if self.name == "guide":
             self.ov.ui["pos"] = [x, y]
@@ -313,7 +319,7 @@ class Panel:
     def size_move(self, e):
         mode, x0, y0, w0, h0 = self._size
         changed = False
-        if "w" in mode:
+        if "w" in mode and not self.ov.dock:
             w = max(self.CMINW if self.compact else self.MINW, min(self.MAXW, w0 + e.x_root - x0))
             if w != self.w:
                 self.w = self.cfg["cw" if self.compact else "w"] = w
@@ -396,6 +402,8 @@ class Panel:
         sig = tuple((k, MapView.sig(v) if k == "map" else v, g, a) for k, v, g, a in rows)
         fixed = None if small else (self.cfg.get("h") or None)
         cap = None if small or "h" in self.cfg else self.limit     # no height chosen yet: the content up to the limit
+        if ov.dock:                 # beside the game the column decides: a list gets its share of the free room
+            fixed, cap = None, None if small else (self.dock_cap or self.limit)
         key = (title, sig, dot, self.w, fixed, self.collapsed, ov.fsize, (icon, text, tint) if small else None)
         if key != self._key:
             self._key = key
@@ -508,7 +516,7 @@ class Panel:
             # line or two: a line more or less in a fight would resize it, and move every module docked under it,
             # each time. It shrinks when the content has become much shorter (a third or more)
             hold = (title, self.w, ov.fsize, self.collapsed, small, fixed)
-            if self.shown and fixed is None and hold == self._hold[0] and self.h * 3 > self._hold[1] * 2:
+            if self.shown and fixed is None and not ov.dock and hold == self._hold[0] and self.h * 3 > self._hold[1] * 2:
                 self.h = max(self.h, self._hold[1])
             self._hold = (hold, self.h)
         self.shown = True
@@ -602,6 +610,9 @@ class Popup:
         self.win.update_idletasks()
         self.h = self.win.winfo_reqheight()
         self.x = (self.win.winfo_screenwidth() - self.W) // 2
+        d = self.ov.dock
+        if d and d[2] >= self.W:            # beside the game: in the middle of the modules' strip, off the game
+            self.x = d[0] + (d[2] - self.W) // 2
         if self.ov.alpha < 1.0:
             try:
                 self.win.attributes("-alpha", max(0.9, self.ov.alpha))
@@ -704,8 +715,10 @@ class Tip:
 
 class Overlay:
     def __init__(self, tk, master, plugin, progress, ui, save_ui, on_close, ach=None, modules=(), log=None,
-                 look=None):
+                 look=None, dock=None):
         self.tk = tk
+        self._relayout = False
+        self.dock = dock            # (x, y, w, h): the strip beside the game's window the modules fill; None = free
         self.look = look or (lambda: {})    # the player's choices from the shop: {"chime": id, "popup": id}
         self.master = master
         self.ach = ach              # the game's Achievements, for the tracker and the list
@@ -1015,6 +1028,9 @@ class Overlay:
         srows += [R("warn", ln, T.S1) for ln in pv.get("warn", ())]
         if self.view is not None:
             srows.append(R("link", "Browsing. Back to the current step (A)", T.S1, "auto"))
+        if self.dock:
+            for pan in P.values():
+                pan.w = pan.width()
         P["guide"].set("Step %d of %d" % (idx + 1, len(p.steps)), rows, dot,
                        short=("flag", "%d/%d  %s" % (idx + 1, len(p.steps), step["title"]), srows, dot))
 
@@ -1119,8 +1135,56 @@ class Overlay:
             self.atlas.update(p.atlas(g, ctx))
         self.layout()
 
+    def set_dock(self, dock):
+        """Beside the game (a strip of the screen) or free on the screen (None)."""
+        self.dock = dock
+        for pan in self.panels.values():
+            pan.w = pan.width()
+        self.render(force=True)
+
+    def dock_cols(self):
+        """(number of columns, column width) for the strip beside the game: two when two fit."""
+        w = self.dock[2]
+        n = 2 if w >= 2 * Panel.MINW + 3 * GAP else 1
+        return n, max(Panel.CMINW, min(Panel.MAXW, (w - GAP * (n + 1)) // n))
+
     def layout(self):
-        """Docked modules stack under the guide; torn-off ones stay where they were put."""
+        """Docked modules stack under the guide; torn-off ones stay where they were put. Beside the game
+        every module is in a column of the strip, in the fixed order, and nothing covers the game."""
+        if self.dock:
+            dx, dy, dw, dh = self.dock
+            n, cw = self.dock_cols()
+            cols, y = [[]], GAP
+            for name in ORDER:                      # which column: a list counts with its smallest useful height
+                pan = self.panels[name]
+                if not pan.shown:
+                    continue
+                h = LIST_MIN if pan.limit and not pan.collapsed and not pan.compact else pan.h
+                if cols[-1] and y + h > dh and len(cols) < n:
+                    cols.append([])
+                    y = GAP
+                cols[-1].append(pan)
+                y += h + GAP
+            again = False
+            for c, col in enumerate(cols):
+                lists = [p for p in col if p.limit and not p.collapsed and not p.compact]
+                if lists:                           # the lists share what the other modules leave free
+                    used = sum(p.h for p in col if p not in lists) + GAP * (len(col) + 1)
+                    share = max(LIST_MIN, (dh - used) // len(lists))
+                    for p in lists:
+                        if p.dock_cap != share:
+                            p.dock_cap, again = share, True
+                y = dy + GAP
+                for pan in col:
+                    pan.place(dx + GAP + c * (cw + GAP), y)
+                    y += pan.h + GAP
+            if again and not self._relayout:        # the lists' new heights need one more pass
+                self._relayout = True
+                try:
+                    self.render(force=True)
+                finally:
+                    self._relayout = False
+            return
         gx, gy = self.ui.get("pos", [40, 40])
         sw, sh = self.master.winfo_screenwidth(), self.master.winfo_screenheight() - 48     # keep clear of the taskbar
         x, y, colw, side = gx, gy, 0, 1
