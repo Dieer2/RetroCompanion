@@ -84,8 +84,7 @@ def sheet(pictures, cols, cell, bg):
 
 def sprites(chr_data, base, parts, palettes, bg="#000000", pad=2, square=True):
     """A figure made of loose 8 x 8 sprites: parts are (tile number, x, y, attribute byte) in pixels,
-    any origin, in the console's order (where two overlap, the earlier one shows). Returns dict(rows, palette), cropped to the figure with pad pixels round it and, when
-    square, centred across and standing on the bottom of a square."""
+    any origin, in the console's order (where two overlap, the earlier one shows). Returns figure()'s dict."""
     px = {}
     for num, x, y, attr in parts:
         t = tile(chr_data, base + num)
@@ -99,6 +98,12 @@ def sprites(chr_data, base, parts, palettes, bg="#000000", pad=2, square=True):
                 c = t[yy][xx]
                 if c and (x + xx, y + yy) not in px:      # as on the console: the earlier sprite is in front
                     px[(x + xx, y + yy)] = palettes[p][c - 1] & 0x3F
+    return figure(px, bg, pad, square)
+
+
+def figure(px, bg="#000000", pad=2, square=True):
+    """Pixels {(x, y): NES colour} as dict(rows, palette), cropped to the figure with pad pixels round it and,
+    when square, centred across and standing on the bottom of a square. None without any pixel."""
     if not px:
         return None
     x0, x1 = min(k[0] for k in px), max(k[0] for k in px)

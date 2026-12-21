@@ -4,13 +4,13 @@
     data.py          the game's tables, read from the player's own ROM      state.py   memory to a Game
     steps.py         the walkthrough and the notes by place                 world.py   maps, routes, what the maps draw
     battle.py        the battle module                                      tips.py    things, spells, shops, levels
-    achievements.py  the achievements and what memory forgets
+    achievements.py  the achievements and what memory forgets               pictures.py  the monsters as profile pictures
 
 This file only joins them into what companion/plugin.py asks for. No table of the game is in the source: without the
 player's ROM the walkthrough still runs, with no map, routes, prices or monster figures."""
 from companion.plugin import GamePlugin
 
-from .dw2 import achievements, battle, data, state, steps, tips
+from .dw2 import achievements, battle, data, pictures, state, steps, tips
 from .dw2.world import (ATLAS_FILTERS, COL_WORLD, ITEM_NAMES, MAPS, PLACE_OF, PLACES, WORLD, World, loot_name)
 
 ATLAS_LEGEND = [("now", "The current step is here"), ("todo", "Still something to do"),
@@ -58,6 +58,7 @@ class DragonWarrior2(GamePlugin):
         self._flags = (None, None)
         self._run = ""
         self._seen = ()
+        self._faces = None                 # the monsters' pictures, loaded when first asked for
         self._use(data.load_data())
 
     def _use(self, d):
@@ -76,7 +77,11 @@ class DragonWarrior2(GamePlugin):
         d, why = data.read_rom(path)
         if d:
             self._use(d)
+            self._faces = pictures.save(path)
         return why
+
+    def wants_rom(self):
+        return bool(self.data_status()) or pictures.load() is None
 
     # -- state ---------------------------------------------------------------------
     def parse(self, blocks):
@@ -162,6 +167,27 @@ class DragonWarrior2(GamePlugin):
             for i, _ in p.bag if p.present else ():
                 out[i] = out.get(i, 0) + 1
         return out
+
+    def avatars(self, memo=None):
+        """The monsters, each open after its first defeat; their names come from the player's ROM."""
+        if not self.d:
+            return []
+        kills = (memo or {}).get("kills", {})
+        out = []
+        for i, m in enumerate(self.d["monsters"]["monsters"], 1):
+            name = m["name"]
+            a = "" if i >= battle.ATLAS else "an " if name[0] in "AEIOU" else "a "      # the last five are persons
+            out.append({"id": "m%d" % i, "name": name, "group": "Monsters", "open": kills.get(str(i), 0) > 0,
+                        "how": "Defeat " + a + name})
+        return out
+
+    def avatar(self, pid):
+        if self.world is None:
+            return None
+        if self._faces is None:
+            self._faces = pictures.load() or {}
+        pic = self._faces.get(pid)
+        return pic if isinstance(pic, dict) else None
 
     def backgrounds(self):
         return [dict(id="world", title="The world of Dragon Warrior II", price=250, level=2,

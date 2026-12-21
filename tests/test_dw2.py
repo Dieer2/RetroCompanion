@@ -83,6 +83,12 @@ if rom:
     assert data.code_facts(raw) == [] and data.fingerprint(data.extract(raw)) == data.FINGERPRINT
     P._use(data.extract(raw))
     print("DW2 tables read from the ROM, facts in its code agree")
+    from games.dw2 import pictures
+    pics = pictures.extract(raw)
+    assert len(pics) == 82 and all(len(p["rows"]) == len(p["rows"][0]) <= 104 for p in pics.values())
+    assert all(p["palette"]["."] == "#000000" and len(p["palette"]) > 2 for p in pics.values())
+    assert len(pics["m1"]["rows"]) < len(pics["m82"]["rows"])           # a Slime and Malroth
+    print("DW2 monster pictures from the ROM OK (82)")
 if P.world is None:
     print("DW2: no tables on this computer, the rest is left out (set RC_DW2_ROM)")
     sys.exit(0)
@@ -90,6 +96,9 @@ g, pr, v, a = through(memory())
 assert "Route" not in " ".join(v["nav"])                    # level 3 has no place
 assert v["location"] == "Overworld  (3 south of Midenhall Castle)", v["location"]
 assert any("Slime" in n for n in v["notes"]) and v["map"]["wrap"] and set(a["maps"]) == set(world.MAPS)
+av = {x["id"]: x for x in P.avatars({"kills": {"1": 2}})}
+assert len(av) == 82 and av["m1"]["open"] and not av["m82"]["open"] and av["m82"]["how"] == "Defeat Malroth"
+assert av["m1"]["how"] == "Defeat a Slime" and not any(x["open"] for x in P.avatars())
 W = P.world
 g = P.parse(memory(level=3))
 path = W.route(g, ("tile", 0x05, 5, 5))
