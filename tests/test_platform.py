@@ -35,6 +35,9 @@ out = subprocess.run([sys.executable, "-c", check, os.path.join(empty, "x.nes")]
 assert out.returncode == 0 and "no-data mode OK" in out.stdout, out.stderr
 assert DW.BESTIARY == sorted({e for grp in DW.DATA["groups"] for e in grp} | {24})
 print("data from the ROM OK; no-data mode OK")
+if sys.platform == "win32":
+    from companion import dashboard as _d
+    assert _d.webview2_version() and not _d.need_webview2()      # found here, so no question at start
 m = Mock(55396); ra = RetroArch("127.0.0.1", 55396)
 print("status:", ra.status())
 st = Store(tempfile.mktemp()); pr = Progress(P, st.game(P.id), st.save)

@@ -163,3 +163,10 @@ def restart(exe=None):
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"      # the new program unpacks itself afresh
     env.pop("_MEIPASS2", None)
     subprocess.Popen([exe], env=env, close_fds=True, cwd=os.path.dirname(os.path.abspath(exe)))
+
+
+def leave():
+    """End the replaced program at once. Its modules are read from the .exe when first needed, and under that name
+    the new version stands now: any late import on the way out would fail with an error window (seen with 0.14)."""
+    if getattr(sys, "frozen", False):
+        os._exit(0)

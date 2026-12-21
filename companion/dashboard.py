@@ -834,7 +834,10 @@ class App:
             self._upd_error = err
             self.event("update", self.update_page())
             return
-        self.quit()
+        try:
+            self.quit()
+        finally:
+            update.leave()
 
     # -- ideas: suggest a feature, vote on the others ---------------------------------
     def vote_idea(self, idea):
@@ -1315,7 +1318,44 @@ class App:
             self.shell.close_all()
 
 
+WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"     # Microsoft's id of the runtime
+WEBVIEW2_PAGE = "https://developer.microsoft.com/microsoft-edge/webview2/"
+
+
+def webview2_version():
+    """The version of the WebView2 runtime on this computer, "" when there is none (Windows only). Microsoft's
+    documented places in the registry: for the whole computer, or for this user."""
+    import winreg
+    for root, key in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + WEBVIEW2),
+                      (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + WEBVIEW2),
+                      (winreg.HKEY_CURRENT_USER, "Software\\" + WEBVIEW2)):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                v = str(winreg.QueryValueEx(k, "pv")[0])
+        except OSError:
+            continue
+        if v and v != "0.0.0.0":
+            return v
+    return ""
+
+
+def need_webview2():
+    """True when the windows cannot be drawn. There is no window of our own to say it in, so Windows says it."""
+    if sys.platform != "win32" or webview2_version():
+        return False
+    import ctypes
+    import webbrowser
+    text = ("Retro Companion draws its windows with Microsoft Edge WebView2, which is missing from this computer.\n\n"
+            "Open Microsoft's download page? Install the \"Evergreen Bootstrapper\", then start Retro Companion again. "
+            "Your progress and settings are kept.")
+    if ctypes.windll.user32.MessageBoxW(None, text, "Retro Companion", 0x4 | 0x40) == 6:     # Yes / No; 6 = Yes
+        webbrowser.open(WEBVIEW2_PAGE)
+    return True
+
+
 def main():
+    if need_webview2():
+        return
     try:
         import webview  # noqa: F401  (pywebview draws the windows)
     except ImportError:

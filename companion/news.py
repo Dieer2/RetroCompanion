@@ -7,6 +7,23 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-21", title="Version 0.15", items=[
+        "A new look for the whole program: the library is led by the pictures of your games, with tabs for the "
+        "walkthrough, achievements and notes. The overlay and the full map were redrawn to match. Your progress, "
+        "trophies and settings stay as they are",
+        "Play now puts the game at the left of the screen in a window as wide as its picture, and the overlay beside "
+        "it, so nothing covers the game. The settings can switch back to the game filling the screen",
+        "Games run smoothly with the overlay open. Over a fullscreen RetroArch the overlay could cost the game frames, "
+        "mostly in fights",
+        "Dragon Warrior and Dragon Warrior II monsters as profile pictures, 121 in all, read from your own ROM. A "
+        "monster opens once you have defeated it. Twelve people of Dragon Warrior are there too, and the "
+        "twenty built-in portraits were redrawn",
+        "Profile backgrounds in the shop, for the points you earn: a night sky, a dawn, and pictures made from the "
+        "games, such as the map of Alefgard, Charlock Castle or a monster parade",
+        "The battle window no longer slips off the bottom of the overlay when the walkthrough text is long",
+        "The program now needs Microsoft Edge WebView2, which Windows 11 has and Windows 10 usually has. If it is "
+        "missing, the program says so and shows where to get it",
+    ]),
     dict(date="2026-12-16", title="Version 0.14", items=[
         "The second game is here: Dragon Warrior II. A walkthrough of 56 steps, 58 achievements, and the route to the "
         "next goal on every map, by ship too. The battle window follows a whole group of enemies and tells who could "

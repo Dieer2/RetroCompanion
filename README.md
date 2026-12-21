@@ -20,12 +20,15 @@ and battle details are off.
     python run.py
 
 Needs Python 3.8+ and pywebview, which draws the windows with Microsoft Edge WebView2 (part of
-Windows 10 and 11). To get a single `RetroCompanion.exe`, run `build_exe.bat` on Windows.
+Windows 11, and usually there on Windows 10). To get a single `RetroCompanion.exe`, run `build_exe.bat` on Windows.
 
 ## RetroArch setup
 
-- Settings > Video > Fullscreen Mode > **Windowed Fullscreen = ON**, otherwise the overlay is
-  hidden behind the game.
+- Nothing has to be set for the window: PLAY starts RetroArch in a window at the left of the screen, as
+  wide as the game's picture, with the overlay beside it. The settings offer two other layouts: a
+  borderless window over the screen with the overlay on top, or RetroArch as you set it up. For the
+  last one switch on Settings > Video > Fullscreen Mode > **Windowed Fullscreen**, otherwise the
+  overlay is hidden behind the game. RetroArch's own settings are put back when it closes.
 - Settings > Network > **Network Commands = ON**. Games started with the PLAY button get this
   switched on for that session automatically.
 - NES core: **Mesen** is recommended (it exposes the memory map). Other cores fall back to a
@@ -192,8 +195,8 @@ every game add up to a level (100, 300, 600, 1000, 1500 points and so on).
 
 Points can also be spent, in the shop inside the profile window. It sells what can only be
 had for points: other colour themes, extra overlay modules (the first one is a trophy
-tracker), achievement chimes (each can be heard before buying), pop-up styles and frames
-for the profile picture. Each item has a price and a level it needs. Spending does not lower your level.
+tracker), achievement chimes (each can be heard before buying), pop-up styles, frames
+for the profile picture and profile backgrounds, some of them drawn from the games. Each item has a price and a level it needs. Spending does not lower your level.
 The walkthrough, the map and the achievements themselves never cost anything.
 
 The profile lives in the settings file on your computer. An account is optional.
@@ -203,7 +206,8 @@ five trophies at the top of your profile. Under it stand the **milestones**, cou
 games: the first game finished, 50 achievements, 100 hours and so on. From five players up, the
 Achievements tab also tells what share of them has each achievement.
 
-The profile has a picture: one of twenty built-in portraits (drawn in code), or a PNG or GIF
+The profile has a picture: one of twenty built-in portraits (drawn in code), a figure from a game
+(people and monsters, read from your own ROM; a monster opens after its first defeat), or a picture
 of your own, which is copied to `~/RetroCompanion` and stays on your computer. "What's new"
 at the bottom of the sidebar lists the new features with their dates; the website shows
 the same list (`companion/news.py`, written to `site/news.html` by `tools/make_guides.py`).
@@ -239,8 +243,8 @@ The entry is fetched once and kept for a month.
 ## Design
 
 The look follows the rules of [unslop](https://github.com/heydamir/unslop) by Damir
-Sokolovsky (@heydamir), CC BY 4.0: quiet warm-neutral chrome, one accent, colour kept for
-the maps. The tokens and the written direction are in `companion/theme.py`.
+Sokolovsky (@heydamir), CC BY 4.0: quiet cool-neutral chrome, one accent, colour kept for
+the pictures and maps. The tokens and the written direction are in `companion/theme.py`.
 
 ## Adding a game
 
@@ -266,6 +270,8 @@ A plugin provides:
 | `atlas(state, ctx)` | the full-size map: every map, its marks with a status, filters (see `companion/atlas.py`) |
 | `cover` | which picture of libretro's thumbnail collection is the game's box art |
 | `summary(state)`, `banner()` | library extras |
+| `avatars(memo)`, `avatar(id)` | profile pictures read from the player's own ROM, and what opens them |
+| `backgrounds()`, `background(id)` | profile backgrounds the game adds to the shop |
 | `data_status()`, `prepare(rom_path)` | for tables read from the player's own ROM instead of being shipped |
 | `achievements` | list of `id`, `group`, `title`, `text`, `points`, optional `secret` |
 | `track(state, prev, memo, dt)` | note what memory forgets (kills, deaths, moments) in `memo` |
