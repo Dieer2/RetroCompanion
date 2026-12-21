@@ -152,6 +152,7 @@ class App:
         self._sync_busy = False
         self._unsynced = False      # something changed since the last successful sync
         self._last_sync = 0.0
+        self._undo_check = 0.0
         self._form = None           # the open account form, if any
         self._board = None          # the open leaderboard window, if any
         self.tab = "walk"           # what the lower half of a game page shows: walk | ach | about
@@ -1735,14 +1736,32 @@ class App:
         if not core:
             return self.say("No suitable core is installed (%s). In RetroArch: Online Updater > Core Downloader."
                             % ", ".join(p.cores), error=True)
+        self.put_back_ra(force=True)              # an earlier session's settings first, so they are not taken as "before"
+        if ra.running((self.store.settings.get("ra_undo") or {}).get("pid")):
+            return self.say("Close the RetroArch started earlier first: its settings are put back when it closes.",
+                            error=True)
         try:
-            ra.launch(exe, core, rom, self.port)
+            _, undo = ra.launch(exe, core, rom, self.port, window=self.store.settings.get("ra_window", True))
         except OSError as exc:
             return self.say("Could not start RetroArch: %s" % exc, error=True)
+        self.store.settings["ra_undo"] = undo
         self.store.settings["retroarch"] = exe
         self.store.save()
         self.forced, self.dismissed = p.id, None
         self.say("Starting RetroArch with the %s core…" % name)
+
+    def put_back_ra(self, force=False):
+        """Once the RetroArch started with Play has closed, give its config file back the values Play's
+        settings replaced (see retroarch.put_back). Checked every two seconds and at start."""
+        undo = self.store.settings.get("ra_undo")
+        if not undo or (not force and time.time() - self._undo_check < 2):
+            return
+        self._undo_check = time.time()
+        if ra.running(undo.get("pid")):
+            return
+        if ra.put_back(undo):
+            self.store.settings.pop("ra_undo", None)
+            self.store.save()
 
     def toggle_overlay(self):
         p = self.sel
@@ -1788,6 +1807,7 @@ class App:
         auto = tk.BooleanVar(value=s.get("auto_overlay", True))
         ra_msg = tk.BooleanVar(value=s.get("ra_msg", True))
         ra_shot = tk.BooleanVar(value=s.get("ra_shot", False))
+        ra_win = tk.BooleanVar(value=s.get("ra_window", True))
         disc = tk.BooleanVar(value=s.get("discord", False))
         disc_app = tk.StringVar(value=s.get("discord_app", ""))
         lab = lambda text, fg=T.MUTED, **kw: tk.Label(win, text=text, bg=T.PAGE, fg=fg, font=(T.FONT, 9), anchor="w",
@@ -1830,7 +1850,8 @@ class App:
                        font=(T.FONT, 10), anchor="w", bd=0, highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S6, 0))
         upd = tk.BooleanVar(value=s.get("update_check", True))
         cov = tk.BooleanVar(value=s.get("covers", True))
-        for var, text in ((upd, "Look for a new version when the program starts"),
+        for var, text in ((ra_win, "Play starts RetroArch in a borderless window instead of fullscreen"),
+                          (upd, "Look for a new version when the program starts"),
                           (cov, "Show box art in the library, fetched once from libretro's public collection"),
                           (ra_msg, "Show an earned achievement as a message inside RetroArch too"),
                           (ra_shot, "Save a RetroArch screenshot when an achievement is earned"),
@@ -1838,6 +1859,9 @@ class App:
             tk.Checkbutton(win, text=text, variable=var, bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED,
                            activebackground=T.PAGE, activeforeground=T.TEXT, font=(T.FONT, 10), anchor="w", bd=0,
                            highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S2, 0))
+        lab("In a window the overlay does not slow the game down: over fullscreen RetroArch each change of an "
+            "overlay module can cost the game a few frames. Your retroarch.cfg gets its own settings back when "
+            "RetroArch closes", wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
         lab("The message helps in exclusive fullscreen, where the overlay cannot show. Discord shows the game, "
             "your level and place, and the step you are on; it works through the Discord program on this computer",
             wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
@@ -1869,6 +1893,7 @@ class App:
             s["moby_key"] = mkey.get().strip()
             s["ra_msg"], s["ra_shot"], s["discord"] = bool(ra_msg.get()), bool(ra_shot.get()), bool(disc.get())
             s["update_check"] = bool(upd.get())
+            s["ra_window"] = bool(ra_win.get())
             s["covers"] = bool(cov.get())
             for pid in self.arts:
                 self.show_cover(pid)
@@ -2012,6 +2037,7 @@ class App:
         except queue.Empty:
             pass
         self.watch_saves()
+        self.put_back_ra()
         self.refresh()
         if self.dirty and time.time() - self.last_save > 15:
             self.store.save()

@@ -237,11 +237,123 @@ def save_files(exe, content, rom=""):
     return out
 
 
-def launch(exe, core_path, rom, port=DEFAULT_PORT):
-    """Start RetroArch with a core and content. Network commands are switched on for this
-    session through an appended config file, so the user's own retroarch.cfg is not edited here."""
+def work_area():
+    """The part of the main screen not covered by the taskbar, (x, y, w, h); None off Windows or when unknown."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    from ctypes import wintypes
+    r = wintypes.RECT()
+    try:
+        u = ctypes.windll.user32
+        if not u.SystemParametersInfoW(0x30, 0, ctypes.byref(r), 0):        # SPI_GETWORKAREA
+            return None
+        sw, sh = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+    except (AttributeError, OSError):
+        return None
+    w, h = r.right - r.left, r.bottom - r.top
+    if w <= 0 or h <= 0:
+        return None
+    if w >= sw and h >= sh:
+        h = sh - 1          # a hidden taskbar: a window as big as the screen would count as fullscreen again
+    return r.left, r.top, w, h
+
+
+def window_settings(area):
+    """RetroArch in a borderless window over the work area. Over a fullscreen RetroArch every change of an
+    overlay window made Windows switch between drawing the game directly and composing the screen, and the
+    game lost frames each time (measured 2026-12-21: 48-56 FPS in fights; in such a window it stayed at 59.8)."""
+    x, y, w, h = area
+    return {"video_fullscreen": "false", "video_window_show_decorations": "false", "ui_menubar_enable": "false",
+            "video_window_save_positions": "true", "video_windowed_position_x": str(x),
+            "video_windowed_position_y": str(y), "video_windowed_position_width": str(w),
+            "video_windowed_position_height": str(h)}
+
+
+def _cfg_values(path, keys):
+    """{key: value} for the given keys of a config file; a key that is not in it maps to None."""
+    out = dict.fromkeys(keys)
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                k, eq, v = line.partition("=")
+                if eq and k.strip() in out:
+                    out[k.strip()] = v.strip().strip('"')
+    except OSError:
+        pass
+    return out
+
+
+def put_back(undo):
+    """RetroArch writes its whole configuration into retroarch.cfg when it closes (config_save_on_exit), the
+    appended settings too. After a game started with Play has ended, every setting that still has the value
+    Play gave it gets back the value it had before; one the player changed in that session stays.
+    True when done (or nothing to do), False when the file could not be written now."""
+    path, ours, before = undo.get("cfg"), undo.get("ours") or {}, undo.get("before") or {}
+    if not path or not os.path.isfile(path):
+        return True
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    except OSError:
+        return False
+    nl = b"\r\n" if b"\r\n" in raw else b"\n"
+    out, changed = [], False
+    for line in raw.split(nl):
+        k, eq, v = line.decode("utf-8", "replace").partition("=")
+        k = k.strip()
+        if eq and k in ours and v.strip().strip('"') == ours[k] and before.get(k) != ours[k]:
+            changed = True
+            if before.get(k) is None:
+                continue                                    # it was not in the file before
+            line = ('%s = "%s"' % (k, before[k])).encode("utf-8")
+        out.append(line)
+    if not changed:
+        return True
+    try:
+        with open(path, "wb") as fh:
+            fh.write(nl.join(out))
+    except OSError:
+        return False
+    return True
+
+
+def running(pid):
+    """Is the process still there?"""
+    if not pid:
+        return False
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, int(pid))       # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ok = k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return bool(ok) and code.value == 259            # STILL_ACTIVE
+
+
+def launch(exe, core_path, rom, port=DEFAULT_PORT, window=False):
+    """Start RetroArch with a core and content. Network commands (and, with window=True, a borderless window
+    over the work area) are switched on for this session through an appended config file. RetroArch copies
+    them into its own retroarch.cfg when it closes, so this returns (process, undo): give undo to put_back()
+    once the process has ended."""
+    settings = {"network_cmd_enable": "true", "network_cmd_port": str(port)}
+    area = work_area() if window else None
+    if area:
+        settings.update(window_settings(area))
     extra = os.path.join(os.path.expanduser("~"), ".retro_companion_retroarch.cfg")
     with open(extra, "w", encoding="utf-8") as fh:
-        fh.write('network_cmd_enable = "true"\nnetwork_cmd_port = "%d"\n' % port)
+        fh.write("".join('%s = "%s"\n' % kv for kv in settings.items()))
+    cfg = config_path(exe)
+    undo = {"cfg": cfg, "ours": settings, "before": _cfg_values(cfg, settings) if cfg else {}}
     args = [exe, "-L", core_path, rom, "--appendconfig", extra]
-    return subprocess.Popen(args, cwd=os.path.dirname(exe) or None)
+    proc = subprocess.Popen(args, cwd=os.path.dirname(exe) or None)
+    undo["pid"] = proc.pid
+    return proc, undo

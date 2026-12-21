@@ -180,7 +180,8 @@ class Panel:
         self.w = self.width()
         self.collapsed = bool(self.cfg.get("collapsed", False))
         self.shown = False
-        self._key = self._geom = None
+        self._key = self._geom = self._shape = None
+        self._hold = (None, 0)      # (what the height was held for, the height): see set()
         self._labels = []
         self._irows = []
         self._gauges = []
@@ -398,16 +399,23 @@ class Panel:
         key = (title, sig, dot, self.w, fixed, self.collapsed, ov.fsize, (icon, text, tint) if small else None)
         if key != self._key:
             self._key = key
+            # the same rows with new values (a fight, a walk) are written into the widgets in place: taking the
+            # window apart and packing it again repaints all of it, and over the game that costs frames
+            shape = (small, self.collapsed, tuple((k, g if (i or small) else 0, a is not None)
+                                                  for i, (k, v, g, a) in enumerate(rows)))
+            same = self.shown and shape == self._shape
+            self._shape = shape
             n = ov.fsize
             styles = {"meta": (T.MUTED, (T.FONT, n - 1)), "body": (T.TEXT2, (T.FONT, n)),
                       "strong": (T.TEXT, (T.FONT, n)), "title": (T.TEXT, (T.FONT, n + 3)),
                       "mono": (T.TEXT, (T.MONO, n)), "warn": (T.NEG, (T.FONT, n)),
                       "link": (T.MUTED, (T.FONT, n - 1, "underline"))}
-            for wdg in self.body.winfo_children():
-                wdg.pack_forget()
-            self.head.pack_forget()
-            self.sep.pack_forget()
-            self.view.pack_forget()
+            if not same:
+                for wdg in self.body.winfo_children():
+                    wdg.pack_forget()
+                self.head.pack_forget()
+                self.sep.pack_forget()
+                self.view.pack_forget()
             if small:
                 head_h, chrome = 0, 2 + 2 * T.S1
             else:
@@ -415,7 +423,8 @@ class Panel:
                 if self.dot is not None and dot:
                     self.dot.itemconfigure("d", fill=dot)
                 self.fold.set("down" if self.collapsed else "up")
-                self.head.pack(fill="x")
+                if not same:
+                    self.head.pack(fill="x")
                 self.win.update_idletasks()
                 head_h = self.head.winfo_reqheight()
                 chrome = 2 + head_h + 1 + T.S2 + PAD            # everything in the window except the body
@@ -431,17 +440,20 @@ class Panel:
                                                capstyle="round", joinstyle="round")
                     self.stext.configure(text=text, font=(T.FONT, n),
                                          wraplength=max(60, self.w - 2 - T.S2 - 20 - T.S2 - 24 - T.S1))
-                    self.strip.pack(fill="x", padx=(T.S2, T.S1))
+                    if not same:
+                        self.strip.pack(fill="x", padx=(T.S2, T.S1))
                 for i, (kind, value, gap, act) in enumerate(rows):
                     top = gap if (i or small) else 0
                     if kind == "map":
                         self.mapv.draw(value, wrap, None if room is None else room - top)
-                        self.mapv.canvas.pack(pady=(top, 0))
+                        if not same:
+                            self.mapv.canvas.pack(pady=(top, 0))
                     elif kind == "bar":
                         self.bar.configure(width=wrap)
                         self.bar.delete("all")
                         self.bar.create_rectangle(0, 0, int(wrap * max(0.0, min(1.0, value))), 6, fill=T.TEXT2, outline="")
-                        self.bar.pack(padx=PAD, pady=(top, 0), anchor="w")
+                        if not same:
+                            self.bar.pack(padx=PAD, pady=(top, 0), anchor="w")
                     elif kind == "gauge":
                         text, frac, style = value
                         f, lbl, c = self._gauge(gused)
@@ -452,7 +464,8 @@ class Panel:
                         c.delete("all")
                         c.create_rectangle(0, 0, int(wrap * max(0.0, min(1.0, frac))), 4, outline="",
                                            fill=T.NEG if style == "warn" else T.TEXT2)
-                        f.pack(fill="x", padx=PAD, pady=(top, 0))
+                        if not same:
+                            f.pack(fill="x", padx=PAD, pady=(top, 0))
                     elif kind == "irow":
                         icon, tint, style, text = value
                         f, c, lbl = self._irow(iused)
@@ -462,14 +475,16 @@ class Panel:
                             c.create_line(*pts, fill=tint or T.MUTED, width=1.5, capstyle="round", joinstyle="round")
                         fg, font = styles[style]
                         lbl.configure(text=text, fg=fg, font=font, wraplength=wrap - 16 - T.S2)
-                        f.pack(fill="x", padx=PAD, pady=(top, 0))
+                        if not same:
+                            f.pack(fill="x", padx=PAD, pady=(top, 0))
                     else:
                         lbl = self._label(used)
                         used += 1
                         fg, font = styles[kind]
                         lbl._act = act
                         lbl.configure(text=value, fg=fg, font=font, wraplength=wrap, cursor="hand2" if act else "")
-                        lbl.pack(fill="x", padx=PAD, pady=(top, 0))
+                        if not same:
+                            lbl.pack(fill="x", padx=PAD, pady=(top, 0))
                 self.body.update_idletasks()
                 bw = self.w - 2
                 self.body_h = self.body.winfo_reqheight()
@@ -482,18 +497,26 @@ class Panel:
                 if self.body_h <= self.view_h:
                     self.view.yview_moveto(0)
                 if small:
-                    self.view.pack(fill="x", pady=(T.S1, T.S1 + (T.S2 if rows else 0)))
+                    if not same:
+                        self.view.pack(fill="x", pady=(T.S1, T.S1 + (T.S2 if rows else 0)))
                     chrome += T.S2 if rows else 0
-                else:
+                elif not same:
                     self.sep.pack(fill="x")
                     self.view.pack(fill="x", pady=(T.S2, PAD))
                 self.h = chrome + self.view_h
+            # while it stays on screen with the same title, a window that follows its content does not shrink for a
+            # line or two: a line more or less in a fight would resize it, and move every module docked under it,
+            # each time. It shrinks when the content has become much shorter (a third or more)
+            hold = (title, self.w, ov.fsize, self.collapsed, small, fixed)
+            if self.shown and fixed is None and hold == self._hold[0] and self.h * 3 > self._hold[1] * 2:
+                self.h = max(self.h, self._hold[1])
+            self._hold = (hold, self.h)
         self.shown = True
 
     def hide(self):
         if self.shown or self._geom is not None:
             self.win.withdraw()
-        self.shown, self._geom = False, None
+        self.shown, self._geom, self._hold = False, None, (None, 0)
 
     def place(self, x, y):
         geom = "%dx%d+%d+%d" % (self.w, self.h, x, y)
@@ -579,10 +602,11 @@ class Popup:
         self.win.update_idletasks()
         self.h = self.win.winfo_reqheight()
         self.x = (self.win.winfo_screenwidth() - self.W) // 2
-        try:
-            self.win.attributes("-alpha", max(0.9, self.ov.alpha))
-        except self.tk.TclError:
-            pass
+        if self.ov.alpha < 1.0:
+            try:
+                self.win.attributes("-alpha", max(0.9, self.ov.alpha))
+            except self.tk.TclError:
+                pass
         if not self.up:                     # already on screen: the next one takes its place
             self.up = True
             self._move(-self.h)
@@ -698,7 +722,7 @@ class Overlay:
         self.conn_msg = ""
         self.view = None            # None = follow progress automatically
         self.show = {k: ui.get(k, True) for k in ("loc", "map", "self", "zoom", "battle", "tracker", "ach", "log")}
-        self.alpha = float(ui.get("alpha", 0.92))
+        self.alpha = float(ui.get("alpha", 1.0))      # see-through only on request: it costs the game frames
         self.fsize = int(ui.get("fsize", 10))
         self.closed = False
         self.toasts = []            # achievements waiting to be shown; the first one is on screen
@@ -761,6 +785,8 @@ class Overlay:
         if d:
             self.ui["alpha"] = self.alpha
             self.save_ui()
+        if self.alpha >= 1.0 and not d:
+            return                  # an opaque window is left as it is: no layered window for Windows to blend
         for p in self.panels.values():
             try:
                 p.win.attributes("-alpha", self.alpha)

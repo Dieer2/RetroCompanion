@@ -81,10 +81,11 @@ class Atlas:
         if sys.platform != "darwin":
             win.overrideredirect(True)
         win.attributes("-topmost", True)
-        try:
-            win.attributes("-alpha", max(0.95, ov.alpha))
-        except tk.TclError:
-            pass
+        if ov.alpha < 1.0:
+            try:
+                win.attributes("-alpha", max(0.95, ov.alpha))
+            except tk.TclError:
+                pass
         sw, sh = win.winfo_screenwidth(), win.winfo_screenheight() - 48
         n = self.n = ov.fsize
         outer = tk.Frame(win, bg=T.CARD)
