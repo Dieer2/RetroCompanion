@@ -109,4 +109,20 @@ assert none == []
 low = through(memory(level=3, poke={0x062D + 14: 3}))[2]
 assert any("Low HP" in w for w in low["warn"]) and low["party"][0][2] == "warn"
 print("DW2 with the tables OK: route to Leftwyne %d steps" % path.steps)
+# Three Slimes, one is running away (seen on a real RetroArch, 2026-12-21): until its message is closed it still has its
+# place in the table, but it is off the count and out of its group.
+from games.dw2 import battle as FB
+def slimes(count, group_of_c, place_of_c=2):
+    m = {0x8E: 0xFF, 0x98: 0}
+    for k in range(4):
+        m.update({FB.GROUPS + 11 * k + i: 0xFF for i in range(9)}); m[FB.GROUPS + 11 * k + 9] = 0
+    m.update({FB.GROUPS + 33: 1, FB.GROUPS + 34: 0, FB.GROUPS + 35: 1, FB.GROUPS + 36: place_of_c, FB.GROUPS + 42: count})
+    for s in range(3):
+        m.update({FB.SLOTS + 7 * s + 2: s + 1, FB.SLOTS + 7 * s + 3: 3, FB.SLOTS + 7 * s + 4: 5})
+    m[FB.SLOTS + 14 + 3] = group_of_c
+    return lambda a: m.get(a, 0)
+for n, state in ((3, slimes(3, 3)), (2, slimes(2, 0xFF)), (2, slimes(2, 0xFF, 0xFF))):
+    assert FB.in_battle(state) and [x["slot"] for _, x in FB.living(FB.parse(state))] == list(range(n))
+assert not FB.in_battle(slimes(2, 3))                  # a table that does not agree with itself is still no battle
+print("a monster that runs away OK")
 print("ALL OK")

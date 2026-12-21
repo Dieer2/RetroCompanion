@@ -1062,7 +1062,7 @@ class App:
         """docked: the game's window at the left, the modules beside it; window: the game over the work area, the
         modules over it; fullscreen: RetroArch as its own settings say."""
         s = self.store.settings
-        lay = s.get("ra_layout") or ("window" if s.get("ra_window", True) else "fullscreen")
+        lay = s.get("ra_layout") or "docked"
         return lay if lay in LAYOUTS else "docked"
 
     def screen_plan(self, p):

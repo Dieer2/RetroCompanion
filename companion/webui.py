@@ -66,6 +66,7 @@ class Win:
             self._run(js)
 
     def place(self, geom):
+        self.geom = geom
         x, y, w, h = (int(v) for v in geom)
         if self.w is not None and not self.gone:
             try:
@@ -402,6 +403,9 @@ class Shell:
         win.w = webview.create_window(title, url=page(name), js_api=api, x=x, y=y, width=w, height=h,
                                       background_color=BG, **kw)
         self.wins.append(win)
+        win.geom = geom
+        if kw.get("frameless"):         # taking the frame off made the window smaller by the frame (16 x 39 pixels)
+            win.w.events.shown += lambda: win.place(win.geom)
         return win
 
     def overlay_window(self, ov, geom):

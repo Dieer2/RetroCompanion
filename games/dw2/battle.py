@@ -15,6 +15,9 @@ the ROM's own routines and with fights in the running game.
 
 # (bank, CPU address, bytes, meaning): the rules used here that the list in data.py does not have.
 CODE_FACTS = [
+    (4, 0xAA55, "A009B1B5AACA8A91B5A003A9FF91B720849AD004A9FE859820DC9CACE206A9FF91B560",
+     "A monster that runs away is taken off the count and out of its group first; its place in the table is emptied "
+     "only after the message."),
     (4, 0x961E, "ACDD06C000F017", "Monsters that have not seen the party do nothing in the first round."),
     (4, 0xA8B3, "A9082020A0ADEB06C599900FA000B1B7297F91B7A920",
      "A sleeping monster does nothing in its turn, not even when it wakes up."),
@@ -66,6 +69,12 @@ FREEZING = {SWORD_OF_DESTRUCTION, GREMLINS_ARMOR, EVIL_SHIELD}     # the wearer 
 # --------------------------------------------------------------------------
 # THE FIGHT IN MEMORY
 # --------------------------------------------------------------------------
+def fled(read, slot):
+    """This monster has run away: its group is 0xFF at once, its place in the table is emptied only after the
+    message ($AA57-$AA75), which waits for a button."""
+    return read(SLOTS + 7 * slot + 3) == 0xFF
+
+
 def in_battle(read):
     """True from the first message until the fight is decided. $8E is 0xFF in the name entry and while an inn
     keeper speaks too, so the table of monsters has to agree with itself as well."""
@@ -77,7 +86,8 @@ def in_battle(read):
         mid, n = read(a), read(a + 9)
         if n > 8 or n and not 1 <= mid <= MONSTERS:
             return False
-        living = [(read(a + i), i) for i in range(1, 9) if read(a + i) < 8]
+        living = [(read(a + i), i) for i in range(1, 9)
+                  if read(a + i) < 8 and not fled(read, read(a + i))]
         if n and (n != len(living)
                   or any(read(SLOTS + 7 * s + 2) != i or read(SLOTS + 7 * s + 3) != k for s, i in living)):
             return False
@@ -129,7 +139,7 @@ def _parse(read, D):
         members = []
         for place in range(1, 9):
             v = read(a + place)
-            if v >= 16:
+            if v >= 16 or v < 8 and fled(read, v):
                 continue                          # nobody there, or it ran away
             b, alive = SLOTS + 7 * (v & 7), v < 8
             hp, st = read(b + 4) | read(b + 5) << 8, read(b)

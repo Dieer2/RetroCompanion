@@ -7,6 +7,14 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-21", title="Version 0.15.1", items=[
+        "Play now really puts the overlay beside the game. In 0.15 it opened over the game unless the layout had "
+        "been chosen in the settings",
+        "Dragon Warrior II: the battle module stays when a monster runs away while others fight on",
+        "The overlay fills its strip down to the taskbar",
+        "A game's page opens at the top, with Play in view, instead of jumping down to the current step",
+        "The games in the list and the profile can be reached and opened with the keyboard",
+    ]),
     dict(date="2026-12-21", title="Version 0.15", items=[
         "A new look for the whole program: the library is led by the pictures of your games, with tabs for the "
         "walkthrough, achievements and notes. The overlay and the full map were redrawn to match. Your progress, "

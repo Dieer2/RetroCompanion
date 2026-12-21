@@ -7,6 +7,13 @@
   <description>New versions of the free walkthrough overlay for RetroArch, new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.15.1</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-21 Version 0.15.1</guid>
+    <pubDate>Mon, 21 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Play now really puts the overlay beside the game. In 0.15 it opened over the game unless the layout had been chosen in the settings&lt;/li&gt;&lt;li&gt;Dragon Warrior II: the battle module stays when a monster runs away while others fight on&lt;/li&gt;&lt;li&gt;The overlay fills its strip down to the taskbar&lt;/li&gt;&lt;li&gt;A game&#x27;s page opens at the top, with Play in view, instead of jumping down to the current step&lt;/li&gt;&lt;li&gt;The games in the list and the profile can be reached and opened with the keyboard&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.15</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-21 Version 0.15</guid>

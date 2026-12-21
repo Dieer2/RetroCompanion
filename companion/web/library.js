@@ -11,7 +11,6 @@ let view = "game";            // game | profile | settings | ideas | news | boar
 let tab = "walk";
 const parts = {};             // part id -> the JSON it was drawn from
 const opened = new Set();     // walkthrough steps opened by hand
-let scrolledFor = null;       // the game whose current step was scrolled into view
 const images = {};            // image key -> data URL (or a promise of one)
 let resetArmed = 0;
 let form = null;              // the account form on screen: {mode, email}
@@ -50,7 +49,7 @@ function drawSide() {
   setAccent(document.documentElement, g.accent);
   $("#count").textContent = M.games.length;
   part($("#games"), {games: M.games, sel: M.sel, view}, d => d.games.map(x => `
-    <div class="game-row ${x.id === d.sel && d.view === "game" ? "sel" : ""}" data-game="${esc(x.id)}" style="--accent:${esc(x.accent)}">
+    <div class="game-row ${x.id === d.sel && d.view === "game" ? "sel" : ""}" role="button" tabindex="0" data-game="${esc(x.id)}" style="--accent:${esc(x.accent)}">
       ${x.box ? `<div class="thumb"><img data-img="${esc(x.box)}" hidden alt=""></div>`
               : `<div class="thumb blank">${esc(x.title[0])}</div>`}
       <div><div class="t">${esc(x.title)}</div>
@@ -131,11 +130,6 @@ function drawGame() {
     <div class="card"><h3>Walkthrough progress</h3>
       <p style="margin-bottom:10px">Steps are ticked off by themselves while you play. Resetting clears what is ticked here; achievements stay.</p>
       <button class="btn small ${d.armed ? "danger" : "ghost"}" data-act="reset">${d.armed ? "Click again to reset" : "Reset progress"}</button></div>`);
-  if (tab === "walk" && scrolledFor !== P.id) {
-    scrolledFor = P.id;
-    const cur = $("#g-tab .step.cur");
-    if (cur) setTimeout(() => { const r = cur.getBoundingClientRect(); if (r.top > innerHeight - 80) cur.scrollIntoView({block: "center"}); }, 0);
-  }
 }
 
 function drawSteps(d) {
@@ -430,7 +424,7 @@ document.addEventListener("click", async ev => {
   if (!t) { if (ev.target.id === "scrim") closeDialog(); return; }
   const d = t.dataset;
   if (t.id === "me") return openView("profile");
-  if (d.game) { opened.clear(); scrolledFor = null; await api().select(d.game); if (view !== "game") openView("game"); return; }
+  if (d.game) { opened.clear(); $("#main").scrollTop = 0; await api().select(d.game); if (view !== "game") openView("game"); return; }
   if (d.view) return openView(d.view);
   if (d.tab) { tab = d.tab; api().tab(tab); drawGame(); return; }
   if (d.tick) { ev.stopPropagation(); return api().toggle_step(+d.tick); }
@@ -495,6 +489,7 @@ document.addEventListener("click", async ev => {
 document.addEventListener("keydown", ev => {
   if (ev.key === "Escape" && !$("#scrim").hidden) closeDialog();
   if (ev.key === "Enter" && form && ev.target.matches("#dlg input")) sendForm();
+  if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[role=button]")) { ev.preventDefault(); ev.target.click(); }
 });
 
 // ---------------------------------------------------------------- from Python
@@ -502,7 +497,7 @@ window.RC = {
   model(m) {
     const was = M;
     M = m;
-    if (was && was.sel !== m.sel) { opened.clear(); scrolledFor = null; }
+    if (was && was.sel !== m.sel) opened.clear();
     if (was && was.theme !== m.theme) { forget(""); }
     drawSide();
     if (view === "game") drawGame();

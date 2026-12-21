@@ -658,4 +658,11 @@ class R: _rarity = {"players": {P.id: 12}, "ach": {P.id: {"out": 3}}}
 assert App.rarity_text(R, P.id, "out") == " \u00b7 25% of players" and App.rarity_text(R, P.id, "lv30") == " \u00b7 0% of players"
 R._rarity["players"][P.id] = 4; assert App.rarity_text(R, P.id, "out") == ""            # too few players to say anything
 print("pictures, covers, showcase, milestones, rarity OK")
+from types import SimpleNamespace as NS
+from companion.retroarch import dock_split
+lay = lambda **k: App.layout_choice(NS(store=NS(settings=k)))
+assert lay() == "docked" == lay(ra_layout="nonsense") and lay(ra_layout="window") == "window"   # nothing chosen: beside the game
+game, strip = dock_split((0, 0, 1920, 1032), P.aspect)
+assert game[2] == strip[0] and game[2] + strip[2] == 1920 and dock_split((0, 0, 1280, 1024), P.aspect) is None
+print("layouts OK")
 print("ALL OK")
