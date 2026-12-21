@@ -163,6 +163,15 @@ class DragonWarrior2(GamePlugin):
                 out[i] = out.get(i, 0) + 1
         return out
 
+    def backgrounds(self):
+        return [dict(id="world", title="The world of Dragon Warrior II", price=250, level=2,
+                     text="the whole world map, in the colours of the overlay's map")]
+
+    def background(self, bid):
+        if bid == "world" and self.world:
+            return dict(rows=self.world.rows[WORLD], palette=COL_WORLD)
+        return None
+
     def banner(self):
         return dict(rows=self.world.rows[WORLD], palette=COL_WORLD, y0=20, h=76) if self.world else None
 

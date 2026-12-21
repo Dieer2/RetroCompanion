@@ -160,8 +160,8 @@ def draw(d):
             s.picture(d["cover"], cx, cy)
         y, x = pad, pad
         if d.get("portrait"):
-            s.rows(d["portrait"], x, y, 4)
-            x += 64 + 20
+            s.rows(d["portrait"], x, y - 4, max(1, 72 // len(d["portrait"])))
+            x += 72 + 20
         if d.get("player"):
             s.text(x, y + 4, d["player"], 28, T.TEXT, width=split - x - pad)
             s.text(x, y + 38, d["level"], 20, T.MUTED, width=split - x - pad)

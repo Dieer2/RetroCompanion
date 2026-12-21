@@ -20,8 +20,8 @@ jobs:
           python-version: "3.12"
       - name: Build
         run: |
-          python -m pip install pyinstaller==6.19.0
-          python -m PyInstaller --onefile --noconsole --name RetroCompanion run.py
+          python -m pip install pyinstaller==6.19.0 -r requirements.txt
+          python -m PyInstaller --onefile --noconsole --name RetroCompanion --add-data "companion/web;companion/web" --collect-all webview run.py
       - name: Checksum
         shell: bash
         run: cd dist && sha256sum RetroCompanion.exe | tee SHA256.txt

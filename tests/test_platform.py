@@ -373,9 +373,9 @@ w = wave.open(sound.path("trophy"), "rb")
 assert w.getframerate() == sound.RATE and 0.8 < w.getnframes() / float(sound.RATE) < 1.6
 w.close()
 assert len(avatars.BUILT_IN) == 20 and len({s[0] for s in avatars.BUILT_IN}) == 20
-assert all(len(avatars.portrait(s)) == 16 and all(len(r) == 16 for r in avatars.portrait(s)) for s in avatars.BUILT_IN)
+assert all(len(avatars.portrait(s)) == avatars.N and all(len(r) == avatars.N for r in avatars.portrait(s)) for s in avatars.BUILT_IN)
 assert len({str(avatars.portrait(s)) for s in avatars.BUILT_IN}) == 20
-assert avatars.keep("x.jpg") == "Choose a PNG or GIF picture" and not avatars.setting_ok({"id": 20})
+assert avatars.keep("x.bmp") == "Choose a PNG, GIF, JPEG or WebP picture" and not avatars.setting_ok({"id": 20})
 assert NEWS[0]["title"] == "Version " + __import__("companion").VERSION
 assert [n["date"] for n in NEWS] == sorted((n["date"] for n in NEWS), reverse=True)
 # the shop's choices: one chime, one pop-up style, one frame in use at a time
@@ -485,6 +485,29 @@ if os.path.isfile(rom_path):
     with open(rom_path, "rb") as fh:
         assert DW.code_facts(fh.read()) == [], DW.code_facts(open(rom_path, "rb").read())
     print("code facts agree with the ROM: %d of %d" % (len(DW.CODE_FACTS), len(DW.CODE_FACTS)))
+    with open(rom_path, "rb") as fh:                    # the profile pictures: 16 x 16, a few colours each
+        faces = DW.extract_faces(fh.read())
+    people = {f[0] for f in DW.FACES}
+    assert people <= set(faces) and all(len(faces[k]["rows"]) == 16 and 3 <= len(faces[k]["palette"]) <= 13
+                                        for k in people)
+    assert faces["hero"] != faces["hero0"] and faces["gwaelin"] != faces["carry"]
+    assert len([k for k in faces if k.startswith("en")]) == 39 and all(len(faces["en%d" % n]["rows"]) <= 64 for n in range(39))
+    print("profile pictures from the ROM OK (12 people, 39 monsters)")
+# monsters open after their first defeat, the Dragonlord's first form with his achievement
+av = {a["id"]: a for a in P.avatars({"kills": {"3": 2}})}
+assert av["en3"]["open"] and not av["en0"]["open"] and av["en38"]["need"] == "dlord" and av["lorik"]["group"] == "People"
+# a game's backgrounds join the shop; what was paid stays counted even if the game is gone
+from companion.profile import game_items
+gi = game_items(P)
+assert {i["id"] for i in gi} == {"bg:dragon_warrior:" + b for b in ("alefgard", "tantegel", "charlock", "parade")}
+pb = Profile({"owned": ["bg:dragon_warrior:tantegel"], "paid": {"bg:x:y": 70}}, {}, lambda: None)
+pb.d["owned"].append("bg:x:y"); pb.extra = gi
+assert pb.spent() == 150 + 70 and pb.owns("bg:dragon_warrior:tantegel") and pb.choice("background") == "nobg"
+pb.use(pb.item("bg:dragon_warrior:tantegel")); assert pb.choice("background") == "bg:dragon_warrior:tantegel"
+pb.extra = []; assert pb.choice("background") == "nobg"
+if DW.DATA:
+    assert len(P.background("alefgard")["rows"]) == 120 and P.background("nope") is None
+assert all(n == "" or n in {a["id"] for a in DW.ACHIEVEMENTS} for n in (f[3] or "" for f in DW.FACES))
 assert DW.code_facts(bytes(0x10000)) != []
 assert tp["Fairy Water"][0] == "Keeps weak monsters away for 127 steps, the same as REPEL" and "127 steps" in tp["REPEL"][1]
 assert DW.enemy_spells(0x01) == ["HURT 25% (3-10 damage)"] and DW.enemy_spells(0x06, 6) == ["HURTMORE 50% (20-30 damage in your armor)"]

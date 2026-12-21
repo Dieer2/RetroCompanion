@@ -131,6 +131,29 @@ class GamePlugin:
         observe() recorded; state may be None."""
         return None
 
+    def wants_rom(self):
+        """True when something should be read from the player's ROM again (at start, if the ROM is known)."""
+        return bool(self.data_status())
+
+    def avatars(self, memo=None):
+        """Profile pictures this game offers: [{"id", "name", "group", "need": achievement id or None}], or
+        instead of need the plugin's own verdict "open" (bool) with "how" (what opens it), worked out from
+        memo, its achievement notes. The pictures themselves come from the player's ROM (see avatar), never
+        from the plugin's source."""
+        return []
+
+    def avatar(self, pid):
+        """One of them: dict(rows=[str], palette={char: colour}), or None when it cannot be read."""
+        return None
+
+    def backgrounds(self):
+        """Profile backgrounds this game adds to the shop: [{"id", "title", "text", "price", "level"}]."""
+        return []
+
+    def background(self, bid):
+        """One of them as dict(rows=[str], palette={char: colour}), read from the player's ROM; None without it."""
+        return None
+
     def banner(self):
         """Optional backdrop for the game page: dict(rows=[str], palette={char: color}, y0, h)."""
         return None

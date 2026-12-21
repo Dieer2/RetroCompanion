@@ -1,6 +1,11 @@
-"""The library window: every supported game in one place, with launch, progress, play time
-and the walkthrough. It also owns the RetroArch polling loop and opens the overlay when a
-known game is running."""
+"""The library: every supported game in one place, with launch, progress, play time and the
+walkthrough. It also owns the RetroArch polling loop and opens the overlay when a known game is
+running.
+
+This is the program's core, without any window code: the windows are HTML pages (companion/web,
+shown by webui.py). The library page asks for model() and calls the methods of webui.LibraryApi;
+all of them run under self.lock, as does tick(), the core's heartbeat on its own thread."""
+import base64
 import hashlib
 import json
 import os
@@ -24,7 +29,7 @@ from .achievements import Achievements
 from .merge import merge_into, snapshot
 from .news import NEWS
 from .overlay import Overlay
-from .profile import (Profile, SHOP, SHOWCASE, GRADES, KINDS, ONE_OF, badges, grade, level_floor,
+from .profile import (Profile, SHOP, SHOWCASE, GRADES, KINDS, ONE_OF, badges, game_items, grade, level_floor,
                       milestone_figures)
 from .plugin import Progress
 from .store import Store
@@ -37,6 +42,7 @@ HOTKEYS = {0x27: "next", 0x25: "prev", 0x44: "done", 0x48: "hide", 0x41: "auto",
 RARITY_FROM = 5                   # how many players a game needs before "x % of players" means anything
 LOG_KEEP = 300                    # log lines kept per game (this computer only, not synced)
 HOTKEY_APPS = ("retroarch",)      # program names (lowercase, start of the file name) the hotkeys work in
+TICK = 0.15                       # seconds between two beats of the core
 
 
 def foreground_program():
@@ -126,15 +132,28 @@ def fmt_when(ts):
     return time.strftime("%Y-%m-%d", lt)
 
 
+def data_url(raw, kind="image/png"):
+    return "data:%s;base64,%s" % (kind, base64.b64encode(raw).decode("ascii"))
+
+
+def pixels_png(rows, palette):
+    """A picture with one pixel per character of rows."""
+    w, h = len(rows[0]), len(rows)
+    rgb = {c: bytes.fromhex((v or "#000000")[1:7]) for c, v in palette.items()}
+    black = b"\0\0\0"
+    return png.write((w, h, b"".join(rgb.get(ch, black) for row in rows for ch in row)))
+
+
 LAYOUTS = {"docked": "Game at the left in a window as wide as its picture, the overlay beside it",
            "window": "Game in a borderless window over the screen, the overlay on top of it",
            "fullscreen": "As RetroArch is set up (fullscreen: the overlay on top of it)"}
 
+
 class App:
-    def __init__(self, store=None, port=None):
-        import tkinter as tk
+    def __init__(self, store=None, port=None, shell=None):
         from games import load_plugins
-        self.tk = tk
+        self.shell = shell          # webui.Shell; None when nothing is shown (tests)
+        self.lock = threading.RLock()
         self.store = store or (Store(os.environ["RC_STORE"]) if os.environ.get("RC_STORE") else Store())
         self.port = port or int(os.environ.get("RETROARCH_PORT", ra.DEFAULT_PORT))
         self.host = os.environ.get("RETROARCH_HOST", "127.0.0.1")
@@ -142,42 +161,40 @@ class App:
         self.by_id = {p.id: p for p in self.plugins}
         for p in self.plugins:                   # tables read earlier, or a ROM chosen before tables were read
             rom = self.store.game(p.id).get("rom")
-            if p.data_status() and rom and os.path.isfile(rom):
+            if p.wants_rom() and rom and os.path.isfile(rom):
                 try:
                     p.prepare(rom)
                 except Exception:
                     pass
-        self.progress ={p.id: Progress(p, self.store.game(p.id), self.mark_dirty) for p in self.plugins}
+        self.progress = {p.id: Progress(p, self.store.game(p.id), self.mark_dirty) for p in self.plugins}
         self.ach = {p.id: Achievements(p, self.store.game(p.id), self.mark_dirty) for p in self.plugins}
         self.profile = Profile(self.store.data["profile"], self.ach, self.store.save)
-        self._theme = self.profile.theme()
-        T.apply(self._theme)
+        self.profile.extra = [i for p in self.plugins for i in game_items(p)]
+        T.apply(self.profile.theme())
         self.account = Account(self.store.settings)
         self._sync_busy = False
         self._unsynced = False      # something changed since the last successful sync
         self._last_sync = 0.0
         self._undo_check = 0.0
-        self._form = None           # the open account form, if any
-        self._board = None          # the open leaderboard window, if any
-        self.tab = "walk"           # what the lower half of a game page shows: walk | ach | about
         self._moby_busy = False
         self._moby_err = ""
-        self._profile_win = None
-        self._ideas = None          # the open ideas window, if any
         self._saves = {}            # game id -> (looked up at, what RetroArch has saved for it)
         self._last_save = {}        # game id -> (newest save state, battery save time) seen last
         self._battery = {}          # game id -> (battery file, its time) looked into last
         self._ra_exe = ra.find_install()
         self._update = None         # a newer release, once the check has found one
-        self._upd = None            # the open update window, if any
         self._upd_busy = ""         # "check" or "install" while one of them runs
         self._upd_error = ""
+        self._upd_progress = ""
         update.cleanup()            # what an earlier update left behind
-        self._covers = {}           # game id -> the small cover shown in the list
         self._rarity = None         # what the server counted: {"players": {game: n}, "ach": {game: {id: n}}}
-        self._share = None          # the open share window, if any
-        self._shop_y = 0.0          # where the shop list was scrolled to
-        self._cmd = None            # a RetroArch connection of the main thread, for commands without a reply
+        self._share_pic = None      # the share picture last drawn
+        self._cmd = None            # a RetroArch connection of the core, for commands without a reply
+        self._images = {}           # image key -> data URL, for the page
+        self._sent = None           # the model last handed to the page
+        self._form_mode = None      # the account form waiting for an answer
+        self._form_email = ""
+        self.timers = []            # [(when, fn)]: things to do a little later, on the core's thread
         self.presence = discord.Presence(self.store.settings.get("discord_app") or discord.APP_ID)
         self._since = (None, 0.0)   # (game shown on Discord, since when)
         self.sel = self.plugins[0]
@@ -194,317 +211,226 @@ class App:
         self._prev = {}             # game id -> the state before the latest one, for the plugin's events()
         self.dirty = False
         self.last_save = time.time()
-        self._sig = None
-        self._banner_img = self._banner_key = None
         self.message = ""
+        self.tab = "walk"
 
-        root = self.root = tk.Tk()
-        root.title(APP_NAME)
-        T.init_fonts(root)
-        root.configure(bg=T.PAGE)
-        root.geometry("1040x720")
-        root.minsize(860, 560)
-        root.protocol("WM_DELETE_WINDOW", self.quit)
-        self.build()
-        if (store is None or os.environ.get("RC_UPDATE_API")) and self.store.settings.get("update_check", True):
-            root.after(2500, self.check_update)
+    # ------------------------------------------------------------------ running
+    def boot(self):
+        """Called once the windows can be made: the threads start here."""
         threading.Thread(target=self.net_loop, daemon=True).start()
         threading.Thread(target=hotkey_thread, args=(self.q, lambda: self.overlay is not None, self.stop),
                          daemon=True).start()
-        self.select(self.sel)
-        root.after(150, self.tick)
-        root.after(1500, self.sync)
-        if store is None:
-            root.after(3000, self.load_covers)
-            root.after(3500, lambda: self.net("rarity", "GET", "/api/rarity"))
+        threading.Thread(target=self.core_loop, daemon=True).start()
+        if self.store.settings.get("update_check", True):
+            self.later(2.5, self.check_update)
+        self.later(1.5, self.sync)
+        self.later(3.0, self.load_covers)
+        self.later(3.5, lambda: self.net("rarity", "GET", "/api/rarity"))
 
-    # ------------------------------------------------------------------ widgets
-    def build(self):
-        tk = self.tk
-        S1, S2, S3, S4, S6 = T.S1, T.S2, T.S3, T.S4, T.S6
-        side = tk.Frame(self.root, bg=T.DEEP, width=248)
-        side.pack(side="left", fill="y")
-        side.pack_propagate(False)
-        tk.Label(side, text=APP_NAME, bg=T.DEEP, fg=T.TEXT, font=(T.FONT, 12), anchor="w").pack(
-            fill="x", padx=S4, pady=(S4, 0))
-        tk.Label(side, text="Library", bg=T.DEEP, fg=T.MUTED, font=(T.FONT, 9), anchor="w").pack(
-            fill="x", padx=S4, pady=(S6, S2))
-        self.rows, self.arts = {}, {}
-        for p in self.plugins:
-            row = tk.Frame(side, bg=T.DEEP, cursor="hand2")
-            row.pack(fill="x", padx=S2, pady=1)
-            art = tk.Label(row, bg=T.DEEP, bd=0)                            # the cover, packed once there is one
-            box = tk.Frame(row, bg=T.DEEP)
-            box.pack(side="left", fill="x", expand=True, padx=S2, pady=6)
-            t = tk.Label(box, text=p.title, bg=T.DEEP, fg=T.TEXT, font=(T.FONT, 10), anchor="w")
-            t.pack(fill="x")
-            s = tk.Label(box, text="", bg=T.DEEP, fg=T.MUTED, font=(T.FONT, 9), anchor="w")
-            s.pack(fill="x")
-            d = T.dot(tk, row, T.DEEP, T.DEEP)
-            d.pack(side="right", padx=S3)
-            cup = T.glyph(tk, row, "trophy", T.DEEP, T.TROPHY["gold"])      # packed once the game is finished
-            for w in (row, art, box, t, s, d, cup):
-                w.bind("<Button-1>", lambda e, p=p: self.select(p))
-            self.rows[p.id] = (row, box, t, s, d, cup)
-            self.arts[p.id] = art
-            self.show_cover(p.id)
-        tk.Label(side, text="Games are plugins. README.md shows how to add one", bg=T.DEEP, fg=T.MUTED,
-                 font=(T.FONT, 9), justify="left", anchor="w", wraplength=216).pack(fill="x", padx=S4, pady=(S4, 0))
-        foot = tk.Frame(side, bg=T.DEEP)
-        foot.pack(side="bottom", fill="x", padx=S4, pady=S4)
-        line = tk.Frame(foot, bg=T.DEEP)
-        line.pack(fill="x", pady=(0, S3))
-        self.conn_dot = T.dot(tk, line, T.DEEP)
-        self.conn_dot.pack(side="left", anchor="n", pady=5)
-        self.conn_lbl = tk.Label(line, text="", bg=T.DEEP, fg=T.TEXT2, font=(T.FONT, 9), anchor="w", justify="left",
-                                 wraplength=196)
-        self.conn_lbl.pack(side="left", fill="x", padx=(S2, 0))
-        T.button(tk, foot, "Settings", self.open_settings).pack(fill="x")
-        ver = tk.Frame(foot, bg=T.DEEP)
-        ver.pack(fill="x", pady=(S2, 0))
-        vl = tk.Label(ver, text="v" + VERSION, bg=T.DEEP, fg=T.MUTED, font=(T.MONO, 8), anchor="w", cursor="hand2")
-        vl.pack(side="left")
-        vl.bind("<Button-1>", lambda e: self.open_update())
-        # shown only when a newer version is out
-        self.upd_lbl = tk.Label(foot, text="", bg=T.DEEP, fg=T.accent_text(self.sel.accent), font=(T.FONT, 9),
-                                anchor="w", justify="left", cursor="hand2", wraplength=216)
-        self.upd_lbl.bind("<Button-1>", lambda e: self.open_update())
-        self.show_update_notice()
-        T.button(tk, ver, "What's new", self.open_news, kind="quiet", size=9).pack(side="right")
-        T.button(tk, ver, "Ideas", self.open_ideas, kind="quiet", size=9).pack(side="right", padx=(0, S3))
-        # the player's profile: level, points, trophies. Click opens the profile and shop window
-        prof = tk.Frame(side, bg=T.DEEP, cursor="hand2")
-        prof.pack(side="bottom", fill="x", padx=S4, pady=(0, S4))
-        self.prof_pic = tk.Label(prof, bg=T.DEEP, bd=0)
-        self.prof_pic.pack(side="left", anchor="n", padx=(0, S3))
-        self.set_avatar()
-        self.prof_title = tk.Label(prof, text="", bg=T.DEEP, fg=T.TEXT, font=(T.FONT, 10), anchor="w")
-        self.prof_title.pack(fill="x")
-        self.prof_bar = tk.Canvas(prof, height=4, bg=T.RAISED, highlightthickness=0)
-        self.prof_bar.pack(fill="x", pady=(S1 + 2, S1 + 2))
-        self.prof_sub = tk.Label(prof, text="", bg=T.DEEP, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left",
-                                 wraplength=156)
-        self.prof_sub.pack(fill="x")
-        for w in (prof, self.prof_pic, self.prof_title, self.prof_bar, self.prof_sub):
-            w.bind("<Button-1>", lambda e: self.open_profile())
-        tk.Frame(side, bg=T.hair(T.DEEP), height=1).pack(side="bottom", fill="x", padx=S4, pady=(0, S4))
+    def core_loop(self):
+        while not self.stop.is_set():
+            with self.lock:
+                try:
+                    self.tick()
+                except Exception as exc:            # one bad beat must not stop the program
+                    sys.stderr.write("tick: %r\n" % (exc,))
+            self.stop.wait(TICK)
 
-        main = self.main = tk.Frame(self.root, bg=T.PAGE)
-        main.pack(side="left", fill="both", expand=True)
-        self.banner = tk.Canvas(main, height=160, bg=T.PAGE, highlightthickness=0)
-        self.banner.pack(fill="x")
-        self.banner.bind("<Configure>", lambda e: self.draw_banner())
-        tk.Frame(main, bg=T.hair(T.PAGE), height=1).pack(fill="x")
-        act = tk.Frame(main, bg=T.PAGE)
-        act.pack(fill="x", padx=S6, pady=(S4, S2))
-        self.play_btn = T.button(tk, act, "Play", self.play, kind="primary", accent=self.sel.accent)
-        self.play_btn.configure(padx=T.S6)
-        self.play_btn.pack(side="left")
-        self.ov_btn = T.button(tk, act, "Open overlay", self.toggle_overlay)
-        self.ov_btn.pack(side="left", padx=(S2, 0))
-        T.button(tk, act, "Choose ROM", self.choose_rom).pack(side="left", padx=(S2, 0))
-        if sharepic.available():
-            T.button(tk, act, "Share", self.open_share).pack(side="left", padx=(S2, 0))
-        fin = self.fin = tk.Frame(act, bg=T.PAGE)                       # packed once the game is finished
-        T.glyph(tk, fin, "trophy", T.PAGE, T.TROPHY["gold"]).pack(side="left", padx=(0, S2))
-        self.fin_lbl = tk.Label(fin, text="", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 10))
-        self.fin_lbl.pack(side="left")
-        self.msg_lbl = tk.Label(main, text="", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left",
-                                wraplength=700)
-        self.msg_lbl.pack(fill="x", padx=S6)
-        tiles = tk.Frame(main, bg=T.PAGE)
-        tiles.pack(fill="x", padx=S6, pady=(S4, 0))
-        self.tiles = {}
-        for i, (key, label) in enumerate((("progress", "Progress"), ("ach", "Achievements"), ("time", "Play time"),
-                                           ("last", "Last played"), ("save", "Last save"), ("seen", "Last seen"))):
-            f = tk.Frame(tiles, bg=T.CARD, highlightthickness=1, highlightbackground=T.hair(T.CARD))
-            f.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else S2, 0))
-            tiles.grid_columnconfigure(i, weight=3 if key == "seen" else 2, uniform="t")
-            tk.Label(f, text=label, bg=T.CARD, fg=T.MUTED, font=(T.FONT, 9), anchor="w").pack(fill="x", padx=S3, pady=(S3, 0))
-            v = tk.Label(f, text="", bg=T.CARD, fg=T.TEXT, font=(T.MONO, 10) if key != "seen" else (T.FONT, 11),
-                         anchor="nw", justify="left", wraplength=120)
-            v.pack(fill="x", padx=S3, pady=(2, 0))
-            sub = tk.Label(f, text="", bg=T.CARD, fg=T.MUTED, font=(T.FONT, 9), anchor="nw", justify="left", wraplength=120)
-            sub.pack(fill="both", expand=True, padx=S3, pady=(2, S3))       # a second, quieter line
-            f.bind("<Configure>", lambda e, v=v, sub=sub: (v.configure(wraplength=max(60, e.width - 2 * T.S3 - 2)),
-                                                           sub.configure(wraplength=max(60, e.width - 2 * T.S3 - 2))))
-            self.tiles[key] = v
-            self.tiles[key + "_sub"] = sub
-        self.pbar = tk.Canvas(main, height=4, bg=T.RAISED, highlightthickness=0)
-        self.pbar.pack(fill="x", padx=S6, pady=(S3, 0))
-        self.pbar.bind("<Configure>", lambda e: self.draw_pbar())
-        hd = tk.Frame(main, bg=T.PAGE)
-        hd.pack(fill="x", padx=S6, pady=(S6, S2))
-        self.tabs = {}
-        for key, label in (("walk", "Walkthrough"), ("ach", "Achievements"), ("about", "About")):
-            b = tk.Label(hd, text=label, bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 11), cursor="hand2")
-            b.pack(side="left", padx=(0, S4))
-            b.bind("<Button-1>", lambda e, k=key: self.show_tab(k))
-            self.tabs[key] = b
-        self.hint_lbl = tk.Label(hd, text="", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9))
-        self.hint_lbl.pack(side="left")
-        self.reset_btn = T.button(tk, hd, "Reset progress", self.reset_progress, kind="quiet")
-        self.reset_btn.pack(side="right")
-        wrap = tk.Frame(main, bg=T.PAGE)
-        wrap.pack(fill="both", expand=True, padx=(S6, S2), pady=(0, S4))
-        self.text = tk.Text(wrap, bg=T.PAGE, fg=T.TEXT, bd=0, highlightthickness=0, wrap="word", cursor="arrow",
-                            font=(T.FONT, 10), padx=0, pady=2, spacing1=1, spacing3=1,
-                            tabs=("32", "right", "44", "left"), selectbackground=T.RAISED, selectforeground=T.TEXT)
-        sb = T.Scroll(tk, wrap, self.text)
-        sb.c.pack(side="right", fill="y", padx=(S2, 0))
-        self.text.configure(yscrollcommand=sb.set)
-        self.text.pack(side="left", fill="both", expand=True)
-        t = self.text
-        t.tag_configure("ch", foreground=T.MUTED, font=(T.FONT, 9), spacing1=T.S5, spacing3=T.S1)
-        t.tag_configure("head", foreground=T.TEXT, font=(T.FONT, 11), spacing1=T.S2)      # later tags win
-        t.tag_configure("mark", foreground=T.MUTED, font=(T.FONT, 10))
-        t.tag_configure("num", foreground=T.MUTED, font=(T.MONO, 10))
-        t.tag_configure("done", foreground=T.MUTED)
-        t.tag_configure("here", foreground=T.MUTED, font=(T.FONT, 9))
-        t.tag_configure("line", foreground=T.TEXT2, lmargin1=44, lmargin2=44, spacing1=2)
-        t.tag_configure("about", foreground=T.TEXT2, lmargin1=0, lmargin2=0, spacing1=3, tabs=("120",))
-        t.tag_configure("fact", foreground=T.MUTED)
+    def later(self, secs, fn):
+        self.timers.append((time.time() + secs, fn))
 
-    # ------------------------------------------------------------------ game page
-    def select(self, plugin):
-        self.sel = plugin
-        self.message = ""
-        self._sig = None
-        self.text.tag_configure("cur", foreground=T.accent_text(plugin.accent))
-        self.draw_banner()
-        self.refresh(force=True)
+    def mark_dirty(self):
+        self.dirty = True
 
-    def draw_banner(self):
-        """Left: the game's name on calm space. Right: its world, the one colourful thing here."""
-        c, p = self.banner, self.sel
-        w, H, split = max(c.winfo_width(), 600), 160, 372
-        c.delete("all")
-        b = p.banner()
-        if b:
-            rows = b["rows"]
-            z = max(2, -(-(w - split) // len(rows[0])))
-            need = min(len(rows), -(-H // z))
-            y0 = max(0, min(b["y0"], len(rows) - need))
-            key = (p.id, z, y0, need)
-            if key != self._banner_key:
-                part = rows[y0:y0 + need]
-                pal = {k: T.mix(v, T.PAGE, 0.22) for k, v in b["palette"].items()}
-                img = self.tk.PhotoImage(width=len(part[0]), height=len(part))
-                img.put(" ".join("{" + " ".join(pal.get(ch, "#000000") for ch in row) + "}" for row in part))
-                big = self.tk.PhotoImage()
-                big.tk.call(big, "copy", img, "-zoom", z, z)
-                self._banner_img, self._banner_key = big, key
-            c.create_image(split, 0, image=self._banner_img, anchor="nw")
-            c.create_line(split, 0, split, H, fill=T.hair(T.PAGE))
-        c.create_text(T.S6, 48, text=p.title, fill=T.TEXT, font=(T.FONT, 22), anchor="w")
-        sub = " · ".join(str(x) for x in (p.system, p.year, p.publisher) if x)
-        c.create_text(T.S6, 80, text=sub, fill=T.MUTED, font=(T.MONO, 9), anchor="w")
-        c.create_text(T.S6, 96, text=p.blurb, fill=T.TEXT2, font=(T.FONT, 10), anchor="nw", width=split - 2 * T.S6)
+    # ------------------------------------------------------------------ the library page
+    def image(self, key):
+        """The data URL of a picture the page names in the model: box/<game>, snap/<game>, title/<game>,
+        banner/<game>, avatar/<n> or avatar/own. '' when there is none."""
+        if key in self._images:
+            return self._images[key]
+        kind, _, rest = key.partition("/")
+        gid = rest.split("/")[0]
+        url = ""
+        try:
+            if kind == "box" and covers.path(gid):
+                with open(covers.path(gid), "rb") as fh:
+                    url = data_url(fh.read())
+            elif kind in ("snap", "title") and covers.art_path(gid, kind):
+                with open(covers.art_path(gid, kind), "rb") as fh:
+                    url = data_url(fh.read())
+            elif kind == "banner" and gid in self.by_id:
+                b = self.by_id[gid].banner()
+                if b:
+                    url = data_url(pixels_png(b["rows"], b["palette"]))
+            elif kind == "avatar":
+                raw, mime = avatars.picture(self.store.settings.get("avatar") if gid == "own" else {"id": int(gid)})
+                url = data_url(raw, mime) if raw else ""
+            elif kind == "bg":
+                pid, _, bid = rest.partition("/")
+                p = self.by_id.get(pid)
+                pic = p.background(bid) if p else None
+                url = data_url(pixels_png(pic["rows"], pic["palette"])) if pic else ""
+            elif kind == "gameav":
+                pid, _, n = rest.partition("/")
+                pic = avatars.game_picture(self.by_id.get(pid), n.split("/")[0])
+                url = data_url(pic) if pic else ""
+        except (OSError, ValueError, KeyError):
+            url = ""
+        if url:
+            self._images[key] = url
+        return url
 
-    def draw_pbar(self):
-        pr = self.progress[self.sel.id]
-        w = self.pbar.winfo_width()
-        self.pbar.delete("all")
-        self.pbar.create_rectangle(0, 0, int(w * pr.done_count() / max(1, len(self.sel.steps))), 4,
-                                   fill=T.TEXT2, outline="")
+    def img_key(self, kind, gid):
+        """A key that changes when the picture behind it changes."""
+        if kind == "box":
+            f = covers.path(gid) if self.store.settings.get("covers", True) else ""
+        elif kind in ("snap", "title"):
+            f = covers.art_path(gid, kind) if self.store.settings.get("covers", True) else ""
+        else:
+            f = ""
+        if not f:
+            return ""
+        try:
+            return "%s/%s/%d" % (kind, gid, int(os.path.getmtime(f)))
+        except OSError:
+            return ""
 
-    def refresh(self, force=False):
-        p = self.sel
-        gs = self.store.game(p.id)
-        pr = self.progress[p.id]
+    def avatar_key(self):
+        s = self.store.settings.get("avatar")
+        if avatars.setting_ok(s) and "file" in s:
+            try:
+                return "avatar/own/%d" % int(os.path.getmtime(s["file"]))
+            except OSError:
+                return "avatar/0"
+        if avatars.setting_ok(s) and "game" in s:
+            return "gameav/%s/%s" % (s["game"], s["pic"])
+        return "avatar/%d" % (s["id"] if avatars.setting_ok(s) and "id" in s else 0)
+
+    def conn_text(self):
         st = self.status
         if st is None:
-            conn, col = "RetroArch is not running, or its Network Commands are off", T.MUTED
-        elif st["state"] == "CONTENTLESS":
-            conn, col = "RetroArch is connected, no game loaded", T.MUTED
-        elif self.live_pid:
-            conn, col = "%s is %s" % (self.by_id[self.live_pid].title, st["state"].lower()), T.POS
-        else:
-            conn, col = "RetroArch is running “%s”, which has no plugin yet" % st["name"], T.MUTED
-        running = self.live_pid == p.id
-        done = tuple(pr.is_done(i) for i in range(len(p.steps)))
-        ach = self.ach[p.id]
+            return "RetroArch is not running, or its Network Commands are off", "muted"
+        if st["state"] == "CONTENTLESS":
+            return "RetroArch is connected, no game loaded", "muted"
+        if self.live_pid:
+            return "%s is %s" % (self.by_id[self.live_pid].title, st["state"].lower()), "pos"
+        return "RetroArch is running “%s”, which has no plugin yet" % st["name"], "muted"
+
+    def model(self):
+        """Everything the library page shows, as one JSON-able dict."""
+        p, pf = self.sel, self.profile
+        gs = self.store.game(p.id)
+        pr, ach = self.progress[p.id], self.ach[p.id]
         saves = self.saves_of(p.id)
-        sig = (p.id, conn, running, done, pr.current(), gs.get("rom"), int(gs.get("playtime", 0)) // 30,
-               saves["states"][:1], saves["battery"], int(self.total_playtime()) // 60, (gs.get("beaten") or {}).get("time"),
-               gs.get("summary"), self.message, self.overlay_pid, self.tab, ach.signature(),
-               (gs.get("moby") or {}).get("fetched"), self._moby_busy, self._moby_err)
-        if sig == self._sig and not force:
-            return
-        rebuild = (force or self._sig is None or any(self._sig[i] != sig[i] for i in (0, 3, 4, 14))
-                   or (self.tab == "ach" and self._sig[15] != sig[15])
-                   or (self.tab == "about" and self._sig[16:] != sig[16:]))
-        self._sig = sig
-        if self.tab == "walk":
-            self.reset_btn.pack(side="right")
-        else:
-            self.reset_btn.pack_forget()
-        for key, b in self.tabs.items():
-            b.configure(fg=T.TEXT if key == self.tab else T.MUTED)
-        self.hint_lbl.configure(text={"walk": "Click a step to tick it off by hand", "about": "",
-                                      "ach": "%d of %d points · click an earned one to show it on your profile" % (
-                                          ach.points(), ach.total_points())}[self.tab])
-        pf = self.profile
-        self.prof_title.configure(text="Level %d · %s" % (pf.level(), pf.title()))
-        acc = self.account.s
-        who = ("Signed in as %s%s" % (acc.get("name", ""), " · rank %d" % acc["rank"] if acc.get("rank") else "")
-               if self.account.signed_in else "Not signed in: trophies stay on this computer")
-        self.prof_sub.configure(text="%d points to spend\n%s\nPlayed %s in all games\n%s" % (
-            pf.balance(), self.trophy_line(), fmt_time(self.total_playtime()), who))
-        into, span = pf.level_progress()
-        self.prof_bar.update_idletasks()
-        self.prof_bar.delete("all")
-        self.prof_bar.create_rectangle(0, 0, int(self.prof_bar.winfo_width() * into / float(span)), 4,
-                                       fill=T.TEXT2, outline="")
-        self.tiles["ach"].configure(text="%d / %d" % (ach.count(), len(ach.items)))
-        self.conn_lbl.configure(text=conn)
-        self.conn_dot.itemconfigure("d", fill=col)
-        for pid, (row, box, t, s, d, cup) in self.rows.items():
-            q = self.by_id[pid]
-            bg = T.RAISED if pid == p.id else T.DEEP
-            for w in (row, self.arts[pid], box, t, s, d, cup):
-                w.configure(bg=bg)
-            n = self.progress[pid].done_count()
-            live = self.live_pid == pid
-            beaten = self.beaten(pid) is not None
-            s.configure(text="%s · %s%s" % (q.system, "finished" if beaten else
-                                            "%d%% done" % round(100.0 * n / max(1, len(q.steps))),
-                                            " · running" if live else ""))
-            if beaten and not cup.winfo_manager():
-                cup.pack(side="right")
-            elif not beaten and cup.winfo_manager():
-                cup.pack_forget()
-            d.itemconfigure("d", fill=T.POS if live else bg)
-        T.style_button(self.play_btn, "primary", p.accent)
-        self.play_btn.configure(text="Running" if running else "Play")
-        self.ov_btn.configure(text="Close overlay" if self.overlay_pid == p.id else "Open overlay")
-        self.tiles["progress"].configure(text="%d / %d" % (sum(done), len(p.steps)))
-        beaten = self.beaten(p.id)
-        if beaten is None:
-            self.fin.pack_forget()
-        else:
-            self.fin_lbl.configure(text="Finished" + (
-                " " + fmt_when(beaten["when"]) if beaten.get("when") else "") + (
-                " in %s" % fmt_time(beaten["time"]) if beaten.get("time") else ""))
-            self.fin.pack(side="right")
-        self.tiles["time"].configure(text=fmt_time(gs.get("playtime")))
-        self.tiles["time_sub"].configure(text="\n".join(self.time_notes(p.id)))
+        games = []
+        for q in self.plugins:
+            n = self.progress[q.id].done_count()
+            games.append({"id": q.id, "title": q.title, "system": q.system, "accent": q.accent,
+                          "pct": round(100.0 * n / max(1, len(q.steps))), "finished": self.beaten(q.id) is not None,
+                          "running": self.live_pid == q.id, "box": self.img_key("box", q.id)})
+        conn, tone = self.conn_text()
         newest = saves["states"][0] if saves["states"] else None
-        self.tiles["save"].configure(text="None yet" if not newest else
-                                     ("Auto save" if newest[0] == "auto" else "Slot %d" % newest[0]))
-        self.tiles["save_sub"].configure(text="\n".join(
-            ([fmt_when(newest[1])] if newest else ["No save state of RetroArch"])
-            + (["in the game: %s" % fmt_when(saves["battery"])] if saves["battery"] else [])))
-        self.tiles["last"].configure(text=fmt_when(gs.get("last_played")))
-        self.tiles["seen"].configure(text=gs.get("summary") or "Nothing yet")
+        beaten = self.beaten(p.id)
+        cur = pr.current()
+        steps, last_ch = [], None
+        for i, s in enumerate(p.steps):
+            d = pr.is_done(i)
+            steps.append({"i": i, "ch": s.get("ch") if s.get("ch") != last_ch else None, "title": s["title"],
+                          "done": d, "cur": i == cur and not d,
+                          "lines": list(s["lines"]) if (i == cur or not d) else []})
+            last_ch = s.get("ch")
+        shown = {a["id"] for gid, a in pf.showcase() if gid == p.id}
+        achs, last = [], None
+        for a in ach.items:
+            when = ach.unlocked.get(a["id"])
+            hidden = a.get("secret") and not when
+            prog = ach.progress.get(a["id"])
+            achs.append({"id": a["id"], "group": a["group"] if a["group"] != last else None, "points": a["points"],
+                         "grade": grade(a["points"]), "title": "Hidden achievement" if hidden else a["title"],
+                         "text": "Keep playing to find it" if hidden else a["text"], "when": when,
+                         "date": time.strftime("%Y-%m-%d", time.localtime(when)) if when else "",
+                         "prog": list(prog) if prog and not hidden and not when else None,
+                         "rare": self.rarity_text(p.id, a["id"]).lstrip(" ·"), "shown": a["id"] in shown,
+                         "got": sum(1 for x in ach.items if x["group"] == a["group"] and x["id"] in ach.unlocked)
+                         if a["group"] != last else 0,
+                         "of": sum(1 for x in ach.items if x["group"] == a["group"]) if a["group"] != last else 0})
+            last = a["group"]
+        info = gs.get("moby")
+        about = None
+        if info:
+            about = {"facts": [[k, v] for k, v in (
+                ("Released", info.get("released")), ("Genres", ", ".join(info.get("genres") or ())),
+                ("Developed by", ", ".join(info.get("developers") or ())),
+                ("Published by", ", ".join(info.get("publishers") or ())),
+                ("Also on", ", ".join(x for x in info.get("platforms") or () if x.casefold() != p.system.casefold())),
+                ("MobyScore", ("%.1f out of 10" % info["score"]) if info.get("score") else "")) if v],
+                "text": info.get("description") or "", "url": info.get("url") or ""}
+        moby_note = ("Asking MobyGames about %s" % p.title if self._moby_busy else self._moby_err or (
+            "" if info else "Game information comes from MobyGames. Add your MobyGames API key in Settings "
+                            "and this page fills in by itself" if not (self.store.settings.get("moby_key") or "").strip()
+            else "Nothing loaded yet"))
         rom = gs.get("rom")
-        info = self.message.lstrip("!") or p.data_status() or (
-            "ROM: " + rom if rom else "No ROM chosen yet, Play will ask for it. "
-                                      "A game started in RetroArch by hand is detected too")
-        self.msg_lbl.configure(text=info, fg=T.NEG if self.message.startswith("!") else T.MUTED)
-        self.draw_pbar()
-        if rebuild:
-            {"ach": self.fill_achievements, "about": self.fill_about}.get(self.tab, self.fill_walkthrough)()
+        into, span = pf.level_progress()
+        acc = self.account.s
+        b = p.banner()
+        return {
+            "version": VERSION, "theme": pf.theme(), "conn": conn, "tone": tone, "games": games, "sel": p.id,
+            "update": self._update["version"] if self._update else "",
+            "profile": {"level": pf.level(), "title": pf.title(), "balance": pf.balance(), "earned": pf.earned(),
+                        "bar": into / float(span), "trophies": self.trophy_line(), "playtime": fmt_time(self.total_playtime()),
+                        "who": ("Signed in as %s%s" % (acc.get("name", ""), " · rank %d" % acc["rank"] if acc.get("rank") else "")
+                                if self.account.signed_in else "Not signed in: trophies stay on this computer"),
+                        "avatar": self.avatar_key(), "frame": T.TROPHY.get(pf.choice("frame")) or ""},
+            "page": {
+                "id": p.id, "title": p.title, "sub": " · ".join(str(x) for x in (p.system, p.year, p.publisher) if x),
+                "blurb": p.blurb, "accent": p.accent, "box": self.img_key("box", p.id),
+                "snap": self.img_key("snap", p.id), "titlepic": self.img_key("title", p.id),
+                "banner": ("banner/%s/%s" % (p.id, hashlib.sha1(repr(b["rows"][:3]).encode()).hexdigest()[:8])) if b else "",
+                "banner_y": (b or {}).get("y0", 0),
+                "running": self.live_pid == p.id, "overlay": self.overlay_pid == p.id,
+                "finished": None if beaten is None else ("Finished" + (
+                    " " + fmt_when(beaten["when"]) if beaten.get("when") else "") + (
+                    " in %s" % fmt_time(beaten["time"]) if beaten.get("time") else "")),
+                "progress": [pr.done_count(), len(p.steps)], "ach": [ach.count(), len(ach.items)],
+                "points": [ach.points(), ach.total_points()],
+                "playtime": fmt_time(gs.get("playtime")), "time_notes": self.time_notes(p.id),
+                "last": fmt_when(gs.get("last_played")),
+                "save": "None yet" if not newest else ("Auto save" if newest[0] == "auto" else "Slot %d" % newest[0]),
+                "save_notes": ([fmt_when(newest[1])] if newest else ["No save state of RetroArch"])
+                + (["in the game: %s" % fmt_when(saves["battery"])] if saves["battery"] else []),
+                "seen": gs.get("summary") or "",
+                "message": self.message.lstrip("!"), "error": self.message.startswith("!"),
+                "note": p.data_status() or ("ROM: " + rom if rom else "No ROM chosen yet, Play will ask for it. "
+                                                                       "A game started in RetroArch by hand is detected too"),
+                "steps": steps, "cur": cur, "achs": achs, "about": about, "moby_note": moby_note,
+                "share": sharepic.available(),
+            },
+        }
+
+    def push(self):
+        """Hand the page the model when it has changed."""
+        if self.shell is None:
+            return
+        m = json.dumps(self.model(), default=str)
+        if m != self._sent:
+            self._sent = m
+            self.shell.main.call_raw("RC.model(%s)" % m)
+
+    def event(self, tag, data=None):
+        if self.shell is not None:
+            self.shell.main.call("RC.event", tag, data)
+
+    def select(self, pid):
+        if pid in self.by_id:
+            self.sel = self.by_id[pid]
+            self.message = ""
+            if self.tab == "about":
+                self.load_moby()
+
+    def show_tab(self, key):
+        self.tab = key
+        if key == "about":
+            self.load_moby()
 
     # -- play time and saves -------------------------------------------------------------
     def beaten(self, pid):
@@ -539,6 +465,7 @@ class App:
                 gs["battery"] = {"mark": mark, "when": when if was is not None and mark else None}
                 self.dirty = True
         return gs["battery"]["when"] if gs.get("battery") else when
+
     def total_playtime(self):
         return sum(g.get("playtime", 0) for g in self.store.data["games"].values() if isinstance(g, dict))
 
@@ -615,16 +542,6 @@ class App:
         t = self.profile.trophies()
         return " · ".join("%d %s" % (t[g], g) for g in reversed(GRADES) if t[g]) or "No trophies yet"
 
-    def show_tab(self, key):
-        if key != self.tab:
-            self.tab = key
-            self._shown_cur = None
-            if key == "about":
-                self.load_moby()
-            self.refresh(force=True)
-            if key != "walk":
-                self.text.yview_moveto(0.0)
-
     # ------------------------------------------------------------------ MobyGames
     def load_moby(self, force=False):
         """Fetch the selected game's MobyGames entry in the background, unless a fresh one is cached."""
@@ -652,70 +569,21 @@ class App:
             self.store.game(pid)["moby"] = info
             self.store.save()
 
-    def fill_about(self):
-        t, p = self.text, self.sel
-        info = self.store.game(p.id).get("moby")
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        if not info:
-            if self._moby_busy:
-                msg = "Asking MobyGames about %s" % p.title
-            elif self._moby_err:
-                msg = self._moby_err
-            elif not (self.store.settings.get("moby_key") or "").strip():
-                msg = ("Game information comes from MobyGames. Add your MobyGames API key in Settings "
-                       "and this page fills in by itself")
-            else:
-                msg = "Nothing loaded yet"
-            t.insert("end", "From MobyGames\n", "ch")
-            t.insert("end", msg + "\n", "about")
-        else:
-            t.insert("end", "From MobyGames\n", "ch")
-            facts = [("Released", info.get("released")), ("Genres", ", ".join(info.get("genres") or ())),
-                     ("Developed by", ", ".join(info.get("developers") or ())),
-                     ("Published by", ", ".join(info.get("publishers") or ())),
-                     ("Also on", ", ".join(x for x in info.get("platforms") or () if x.casefold() != p.system.casefold())),
-                     ("MobyScore", ("%.1f out of 10" % info["score"]) if info.get("score") else "")]
-            for label, value in facts:
-                if value:
-                    t.insert("end", label + "\t", ("about", "fact"))
-                    t.insert("end", str(value) + "\n", "about")
-            t.insert("end", "Description\n", "ch")
-            t.insert("end", (info.get("description") or "No description") + "\n", "about")
-            t.insert("end", "\n%s\n" % (info.get("url") or ""), ("about", "fact"))
-            if self._moby_err:
-                t.insert("end", self._moby_err + "\n", ("about", "fact"))
-        t.configure(state="disabled")
-        t.yview_moveto(0.0)
-
-    # ------------------------------------------------------------------ covers
-    def show_cover(self, pid):
-        f, art = covers.path(pid, small=True) if self.store.settings.get("covers", True) else "", self.arts[pid]
-        try:
-            img = self.tk.PhotoImage(file=f).subsample(2) if f else None
-        except Exception:
-            img = None
-        self._covers[pid] = img
-        if img is None:
-            art.pack_forget()
-        else:
-            art.configure(image=img)
-            if not art.winfo_manager():
-                art.pack(side="left", padx=(T.S2, 0), pady=T.S1, before=self.rows[pid][1])
-
+    # ------------------------------------------------------------------ pictures from libretro
     def load_covers(self):
-        """Fetch the covers that are missing, one after the other, on a worker thread."""
+        """Fetch the box art, title screens and pictures of play that are missing, one after the other."""
         if not self.store.settings.get("covers", True):
             return
-        todo = [p for p in self.plugins if p.cover and not covers.path(p.id)]
         exe = self.store.settings.get("retroarch") or self._ra_exe
+        todo = [(p, k) for p in self.plugins if p.cover for k in ("box", "snap", "title")
+                if not (covers.path(p.id) if k == "box" else covers.art_path(p.id, k))]
 
         def work():
-            for p in todo:
+            for p, k in todo:
                 try:
-                    covers.fetch(p, exe)
+                    covers.fetch(p, exe) if k == "box" else covers.fetch_art(p, k, exe)
                     self.q.put(("cover", p.id))
-                except Exception:               # no net, no such picture: the list shows the name alone
+                except Exception:               # no net, no such picture: the page shows what it has
                     pass
         if todo:
             threading.Thread(target=work, daemon=True).start()
@@ -743,57 +611,33 @@ class App:
                     pic = png.read(fh.read())
         except (OSError, ValueError):
             pass
-        own = avatars.setting_ok(face) and "file" in face       # the player's own picture stays on this computer
         return dict(title=p.title, head=head, beaten=b is not None, figures=figs,
                     trophies=[(grade(a["points"]), a["title"]) for a in best[:3]],
                     player=self.account.s.get("name", "") if self.account.signed_in else "A player of Retro Companion",
                     level="Level %d · %s" % (pf.level(), pf.title()),
-                    portrait=None if own else avatars.portrait(avatars.BUILT_IN[face["id"] if avatars.setting_ok(face) else 0]),
+                    portrait=self.avatar_grid(),
                     banner=p.banner(), cover=pic, accent=p.accent, site="Retro Companion · retro.dieergames.hu")
 
-    def open_share(self):
+    def share(self):
         """A picture of this game's progress to post anywhere. Nothing leaves the computer from here."""
-        tk, p = self.tk, self.sel
-        if self._share is not None and self._share.winfo_exists():
-            self._share.destroy()
         try:
-            pic = sharepic.draw(self.share_facts(p))
+            self._share_pic = sharepic.draw(self.share_facts(self.sel))
         except Exception as exc:
-            self.say("The picture could not be drawn (%s)" % exc, error=True)
-            return
-        win = self._share = tk.Toplevel(self.root)
-        win.title("Share")
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        win.geometry("+%d+%d" % (self.root.winfo_rootx() + 220, self.root.winfo_rooty() + 60))
-        win._img = tk.PhotoImage(data=png.write(png.shrink(pic, 640)))
-        tk.Label(win, image=win._img, bd=0, bg=T.PAGE).pack(padx=T.S6, pady=(T.S6, T.S3))
-        msg = tk.Label(win, text="1200 x 630 pixels. Copy it and paste it into a post, or save it. Nothing is sent from here",
-                       bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left", wraplength=640)
-        msg.pack(fill="x", padx=T.S6)
-        bar = tk.Frame(win, bg=T.PAGE)
-        bar.pack(fill="x", padx=T.S6, pady=(T.S4, T.S6))
+            return {"error": "The picture could not be drawn (%s)" % exc}
+        return {"img": data_url(png.write(self._share_pic)), "name": "%s - Retro Companion.png" % self.sel.title}
 
-        def copy():
-            ok = sharepic.to_clipboard(pic)
-            msg.configure(text="The picture is on the clipboard" if ok else "Another program is using the clipboard. Try again",
-                          fg=T.TEXT2 if ok else T.NEG)
+    def share_copy(self):
+        if not self._share_pic:
+            return False
+        return sharepic.to_clipboard(self._share_pic)
 
-        def keep():
-            from tkinter import filedialog
-            path = filedialog.asksaveasfilename(parent=win, title="Save the picture", defaultextension=".png",
-                                                initialfile="%s - Retro Companion.png" % p.title, filetypes=[("PNG picture", "*.png")])
-            if path:
-                try:
-                    with open(path, "wb") as fh:
-                        fh.write(png.write(pic))
-                    msg.configure(text="Saved as " + path, fg=T.TEXT2)
-                except OSError as exc:
-                    msg.configure(text="Could not save the picture (%s)" % exc, fg=T.NEG)
-
-        T.button(tk, bar, "Copy picture", copy, kind="primary", accent=p.accent).pack(side="right")
-        T.button(tk, bar, "Save as", keep).pack(side="right", padx=(0, T.S2))
-        T.button(tk, bar, "Close", win.destroy, kind="quiet").pack(side="left")
+    def share_save(self, path):
+        try:
+            with open(path, "wb") as fh:
+                fh.write(png.write(self._share_pic))
+            return "Saved as " + path
+        except (OSError, TypeError) as exc:
+            return "!Could not save the picture (%s)" % exc
 
     # ------------------------------------------------------------------ profile and shop
     def milestones(self):
@@ -803,228 +647,113 @@ class App:
     def set_public(self, on):
         self.net("public", "POST", "/api/public", {"on": on})
 
-    def open_profile(self):
-        tk = self.tk
-        if self._profile_win is not None and self._profile_win.winfo_exists():
-            self._profile_win.destroy()
-        S2, S3, S4, S6 = T.S2, T.S3, T.S4, T.S6
-        pf = self.profile
-        win = self._profile_win = tk.Toplevel(self.root)
-        win.title("Profile")
-        win.configure(bg=T.PAGE)
-        win.geometry("600x%d+%d+%d" % (min(860, self.root.winfo_screenheight() - 120), self.root.winfo_rootx() + 280, self.root.winfo_rooty() + 10))
-        win.transient(self.root)
-        lab = lambda parent, text, fg=None, font=None, **kw: tk.Label(
-            parent, text=text, bg=parent.cget("bg"), fg=fg or T.MUTED, font=font or (T.FONT, 9), anchor="w",
-            justify="left", **kw)
-        top = tk.Frame(win, bg=T.PAGE)
-        top.pack(fill="x", padx=S6, pady=(S6, 0))
-        win._pic = avatars.image(tk, self.store.settings.get("avatar"), 64)
-        edge = T.TROPHY.get(pf.choice("frame"))
-        pic = tk.Label(top, image=win._pic, bg=T.PAGE, bd=0, cursor="hand2", highlightthickness=3 if edge else 0,
-                       highlightbackground=edge or T.PAGE)
-        pic.pack(side="left", anchor="n")
-        pic.bind("<Button-1>", lambda e: self.pick_avatar())
-        T.button(tk, top, "Change picture", self.pick_avatar, kind="quiet").pack(side="right", anchor="n")
-        col = tk.Frame(top, bg=T.PAGE)
-        col.pack(side="left", fill="x", expand=True, padx=(S4, 0))
-        lab(col, "Level %d · %s" % (pf.level(), pf.title()), T.TEXT, (T.FONT, 18)).pack(fill="x")
-        lab(col, "%d points earned · %d spent · %d to spend" % (pf.earned(), pf.spent(), pf.balance()), T.TEXT2,
-            (T.MONO, 10)).pack(fill="x", pady=(S2, 0))
-        bar = tk.Canvas(win, height=4, bg=T.RAISED, highlightthickness=0, width=552)
-        bar.pack(padx=S6, pady=(S3, 0), anchor="w")
-        into, span = pf.level_progress()
-        bar.create_rectangle(0, 0, int(552 * into / float(span)), 4, fill=T.TEXT2, outline="")
-        lab(win, "%d more points to level %d" % (level_floor(pf.level() + 1) - pf.earned(), pf.level() + 1)).pack(
-            fill="x", padx=S6, pady=(S2, 0))
-        lab(win, "Trophies: " + self.trophy_line(), T.TEXT2, (T.FONT, 10)).pack(fill="x", padx=S6, pady=(S4, 0))
-        lab(win, "Every achievement is a trophy: bronze under 15 points, silver from 15, gold from 30. "
-                 "All achievements of one game earn its platinum, worth 100 more", wraplength=552).pack(
-            fill="x", padx=S6, pady=(S2, 0))
-        shown = pf.showcase()
-        row = tk.Frame(win, bg=T.PAGE)
-        row.pack(fill="x", padx=S6, pady=(S3, 0))
-        if shown:
-            lab(row, "Showcase", T.TEXT2, (T.FONT, 10)).pack(side="left", padx=(0, S3))
-            for gid, a in shown:
-                T.glyph(tk, row, "trophy", T.PAGE, T.TROPHY[grade(a["points"])]).pack(side="left", padx=(0, 2))
-                lab(row, a["title"], T.TEXT).pack(side="left", padx=(0, S3))
-        else:
-            lab(row, "Showcase is empty. Click an earned achievement on a game's page to show it here, up to %d" % SHOWCASE).pack(
-                side="left")
+    def profile_page(self):
+        pf, acc = self.profile, self.account
         marks = self.milestones()
-        got = [m for m in marks if m[3] >= m[4]]
-        ahead = next((m for m in marks if m[3] < m[4]), None)
-        lab(win, "Milestones: %s%s" % (", ".join(m[1] for m in got) or "none yet", "" if ahead is None else
-                                       ". Next: %s (%s, %d of %d)" % (ahead[1], ahead[2][0].lower() + ahead[2][1:], ahead[3], ahead[4])),
-            T.TEXT2, (T.FONT, 10), wraplength=552).pack(fill="x", padx=S6, pady=(S2, 0))
-        # account: sign in to carry trophies to other computers and to appear on the leaderboard
-        acc = self.account
-        box = tk.Frame(win, bg=T.CARD, highlightthickness=1, highlightbackground=T.hair(T.CARD))
-        box.pack(fill="x", padx=S6, pady=(S4, 0))
-        btns = tk.Frame(box, bg=T.CARD)
-        btns.pack(side="right", padx=S4, pady=S3)
-        info = tk.Frame(box, bg=T.CARD)
-        info.pack(side="left", fill="x", expand=True, padx=S4, pady=S3)
-        if acc.signed_in:
-            lab(info, "%s · %s" % (acc.s.get("name", ""), acc.s.get("email", "")), T.TEXT, (T.FONT, 11)).pack(fill="x")
-            lab(info, self._acct_line(), T.TEXT2, wraplength=300).pack(fill="x")
-            page = acc.s.get("page")
-            pub = tk.Frame(info, bg=T.CARD)
-            pub.pack(fill="x", pady=(S2, 0))
-            lab(pub, "Public page: %s" % (acc.server.split("://")[-1] + "/p/" + page if page else "off"), T.TEXT2,
-                wraplength=300).pack(fill="x")
-            if page:
-                T.button(tk, pub, "Open it", lambda: webbrowser.open(acc.server + "/p/" + page), kind="quiet").pack(side="left")
-                T.button(tk, pub, "Switch off", lambda: self.set_public(False), kind="quiet").pack(side="left", padx=(S3, 0))
-            else:
-                T.button(tk, pub, "Switch on: your level, trophies and finished games, for anyone with the link",
-                         lambda: self.set_public(True), kind="quiet").pack(side="left")
-            T.button(tk, btns, "Sync now", self.sync).pack(fill="x")
-            T.button(tk, btns, "Leaderboard", self.open_leaderboard).pack(fill="x", pady=(S2, 0))
-            row2 = tk.Frame(btns, bg=T.CARD)
-            row2.pack(fill="x", pady=(S2, 0))
-            T.button(tk, row2, "Sign out", self.sign_out, kind="quiet").pack(side="left")
-            T.button(tk, row2, "Delete account", lambda: self.account_form("delete"), kind="quiet").pack(side="right", padx=(S3, 0))
-        else:
-            lab(info, "Account", T.TEXT, (T.FONT, 11)).pack(fill="x")
-            lab(info, "Sign in to keep your trophies on every computer you play on, and to appear on the leaderboard",
-                T.TEXT2, wraplength=300).pack(fill="x")
-            T.button(tk, btns, "Sign in", lambda: self.account_form("login"), kind="primary",
-                     accent=self.sel.accent).pack(fill="x")
-            T.button(tk, btns, "Create account", lambda: self.account_form("create")).pack(fill="x", pady=(S2, 0))
-            T.button(tk, btns, "Leaderboard", self.open_leaderboard, kind="quiet").pack(pady=(S2, 0))
-        # support: one quiet row under the account, never a pop-up and never shown during play
-        sup = tk.Frame(win, bg=T.PAGE)
-        sup.pack(fill="x", padx=S6, pady=(S3, 0))
-        T.button(tk, sup, "Support the project", lambda: webbrowser.open(SUPPORT_URL), kind="quiet").pack(side="right")
-        lab(sup, "Retro Companion is free. Supporters pay for the server and the time each new game takes",
-            wraplength=380).pack(side="left", fill="x", expand=True)
-        lab(win, "Shop", T.TEXT, (T.FONT, 11)).pack(fill="x", padx=S6, pady=(S6, 0))
-        lab(win, "Paid with trophy points only. Points come from achievements in any game", wraplength=552).pack(
-            fill="x", padx=S6, pady=(2, 0))
-        wrap = tk.Frame(win, bg=T.PAGE)
-        wrap.pack(fill="both", expand=True, padx=(S6, S2), pady=(0, S4))
-        cv = win._shop = tk.Canvas(wrap, bg=T.PAGE, highlightthickness=0, yscrollincrement=16)
-        sb = T.Scroll(tk, wrap, cv)
-        cv.configure(yscrollcommand=sb.set)
-        sb.c.pack(side="right", fill="y")
-        cv.pack(side="left", fill="both", expand=True)
-        inner = tk.Frame(cv, bg=T.PAGE)
-        cv.create_window(0, 0, window=inner, anchor="nw", width=552)
+        items = []
         for kind, head in KINDS:
-            lab(inner, head, T.TEXT2, (T.FONT, 10)).pack(fill="x", pady=(S4, 0))
-            for item in (i for i in SHOP if i["kind"] == kind):
-                row = tk.Frame(inner, bg=T.CARD, highlightthickness=1, highlightbackground=T.hair(T.CARD))
-                row.pack(fill="x", pady=(S2, 0))
-                side = tk.Frame(row, bg=T.CARD)
-                side.pack(side="right", padx=S4)
-                box = tk.Frame(row, bg=T.CARD)
-                box.pack(side="left", fill="x", expand=True, padx=S4, pady=S2)
-                lab(box, item["title"], T.TEXT, (T.FONT, 11)).pack(fill="x")
-                lab(box, item["text"], T.TEXT2, wraplength=330).pack(fill="x")
-                if kind == "chime":             # a chime can be heard before it is bought
-                    T.button(tk, side, "Listen", lambda i=item: sound.play(i["id"]), kind="quiet").pack(side="left", padx=(0, S3))
+            for item in (i for i in pf.items() if i["kind"] == kind):
                 why = pf.why_not(item)
-                if pf.owns(item["id"]):
-                    if pf.in_use(item):
-                        if kind in ONE_OF:
-                            lab(side, "In use", T.TEXT2).pack(side="left")
-                        else:
-                            T.button(tk, side, "Switch off", lambda i=item: self.shop(i, "off")).pack(side="left")
-                    else:
-                        T.button(tk, side, "Use", lambda i=item: self.shop(i, "use")).pack(side="left")
-                elif not why:
-                    T.button(tk, side, "Buy · %d" % item["price"], lambda i=item: self.shop(i, "buy"), kind="primary",
-                             accent=self.sel.accent).pack(side="left")
-                else:
-                    col = tk.Frame(side, bg=T.CARD)
-                    col.pack(side="left")
-                    lab(col, "%d points" % item["price"], T.TEXT2, (T.MONO, 10)).pack(anchor="e")
-                    lab(col, why).pack(anchor="e")
-        inner.update_idletasks()
-        cv.configure(scrollregion=(0, 0, 552, inner.winfo_reqheight() + S2))
-        cv.yview_moveto(self._shop_y)           # a purchase rebuilds the window: stay where the player was
-        win.bind("<MouseWheel>", lambda e: cv.yview_scroll(-3 if e.delta > 0 else 3, "units"))
+                items.append({"id": item["id"], "kind": kind, "head": head, "title": item["title"], "text": item["text"],
+                              "price": item["price"], "owns": pf.owns(item["id"]), "used": pf.in_use(item),
+                              "one_of": kind in ONE_OF, "why": why})
+        page = acc.s.get("page")
+        return {
+            "level": pf.level(), "title": pf.title(), "earned": pf.earned(), "spent": pf.spent(), "balance": pf.balance(),
+            "bar": pf.level_progress()[0] / float(pf.level_progress()[1]),
+            "next": "%d more points to level %d" % (level_floor(pf.level() + 1) - pf.earned(), pf.level() + 1),
+            "trophies": self.trophy_line(), "avatar": self.avatar_key(), "frame": T.TROPHY.get(pf.choice("frame")) or "",
+            "bg": self.background_key(),
+            "showcase": [{"grade": grade(a["points"]), "title": a["title"]} for gid, a in pf.showcase()],
+            "showcase_max": SHOWCASE,
+            "milestones": [{"title": m[1], "text": m[2], "have": m[3], "need": m[4]} for m in marks],
+            "signed_in": acc.signed_in, "name": acc.s.get("name", ""), "email": acc.s.get("email", ""),
+            "acct_line": self._acct_line(), "page": (acc.server + "/p/" + page) if page else "",
+            "page_short": (acc.server.split("://")[-1] + "/p/" + page) if page else "",
+            "shop": items,
+        }
 
-    # -- profile picture ---------------------------------------------------------
-    def set_avatar(self):
-        self._pic = avatars.image(self.tk, self.store.settings.get("avatar"), 48)
-        edge = T.TROPHY.get(self.profile.choice("frame"))       # a frame from the shop, in a trophy colour
-        self.prof_pic.configure(image=self._pic, highlightthickness=2 if edge else 0, highlightbackground=edge or T.DEEP)
+    def background_key(self):
+        """What goes behind the profile head: 'css:<id>' for one the page draws, 'bg/<game>/<id>' for a game's
+        picture, '' for none (or when the game's picture cannot be read without its ROM)."""
+        c = self.profile.choice("background")
+        if c == "nobg":
+            return ""
+        if not c.startswith("bg:"):
+            return "css:" + c
+        _, pid, bid = c.split(":", 2)
+        p = self.by_id.get(pid)
+        return "bg/%s/%s" % (pid, bid) if p and not p.data_status() else ""
 
-    def pick_avatar(self):
-        """Twenty built-in portraits, or the player's own PNG or GIF."""
-        tk = self.tk
-        win = tk.Toplevel(self.root)
-        win.title("Profile picture")
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        win.geometry("+%d+%d" % (self.root.winfo_rootx() + 320, self.root.winfo_rooty() + 80))
+    def avatar_grid(self):
+        """The chosen picture as a grid of colours; None for an own picture (a photo is no pixel grid)."""
+        s = self.store.settings.get("avatar")
+        if avatars.setting_ok(s) and "file" in s:
+            return None
+        if avatars.setting_ok(s) and "game" in s:
+            return avatars.game_grid(self.by_id.get(s["game"]), s["pic"]) or avatars.portrait(avatars.BUILT_IN[0])
+        return avatars.portrait(avatars.BUILT_IN[s["id"] if avatars.setting_ok(s) else 0])
+
+    def avatar_file(self):
+        """(bytes, file extension) of the chosen picture, to save it."""
+        s = self.store.settings.get("avatar")
+        g = self.avatar_grid()
+        if g is not None:
+            return avatars.big_png(g), ".png"
+        raw, _ = avatars.picture(s)
+        return raw, os.path.splitext(s["file"])[1].lower()
+
+    def avatar_list(self):
         cur = self.store.settings.get("avatar")
-        cur_id = cur.get("id", 0) if avatars.setting_ok(cur) and "file" not in cur else (None if avatars.setting_ok(cur) else 0)
-        tk.Label(win, text="Profile picture", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 14), anchor="w").pack(
-            fill="x", padx=T.S6, pady=(T.S6, 0))
-        tk.Label(win, text="Shown in the library on this computer", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9),
-                 anchor="w").pack(fill="x", padx=T.S6, pady=(2, T.S3))
-        grid = tk.Frame(win, bg=T.PAGE)
-        grid.pack(padx=T.S6)
-        win._imgs = []
+        out = [{"key": "avatar/%d" % i, "name": spec[0], "set": {"id": i},
+                "cur": avatars.setting_ok(cur) and cur.get("id") == i and "file" not in cur}
+               for i, spec in enumerate(avatars.BUILT_IN)]
+        games = []
+        for p in self.plugins:
+            pics = avatars.game_list(p, self.ach[p.id])
+            if pics is None:
+                continue
+            games.append({"title": p.title, "note": pics["note"], "items": [
+                {"key": "gameav/%s/%s" % (p.id, a["id"]), "name": a["name"], "set": {"game": p.id, "pic": a["id"]},
+                 "locked": a["locked"], "how": a["how"], "group": a["group"],
+                 "cur": avatars.setting_ok(cur) and cur.get("game") == p.id and cur.get("pic") == a["id"]}
+                for a in pics["items"]]})
+        return {"built": out, "games": games, "own": bool(avatars.setting_ok(cur) and "file" in cur)}
 
-        def choose(setting):
-            self.store.settings["avatar"] = setting
-            self.store.save()
-            self.set_avatar()
-            win.destroy()
-            if self._profile_win is not None and self._profile_win.winfo_exists():
-                self.open_profile()
+    def set_avatar(self, setting):
+        if isinstance(setting, dict) and "game" in setting:
+            p = self.by_id.get(setting.get("game"))
+            pics = avatars.game_list(p, self.ach[p.id]) if p else None
+            ok = pics and any(a["id"] == setting.get("pic") and not a["locked"] for a in pics["items"])
+            if not ok:
+                return "That picture is still locked"
+        elif not avatars.setting_ok(setting):
+            return "That picture is not there"
+        self.store.settings["avatar"] = setting
+        self.store.save()
+        return ""
 
-        for i, spec in enumerate(avatars.BUILT_IN):
-            img = avatars.image(tk, {"id": i}, 64)
-            win._imgs.append(img)
-            cell = tk.Frame(grid, bg=T.PAGE, cursor="hand2", highlightthickness=1,
-                            highlightbackground=T.TEXT if i == cur_id else T.PAGE)
-            cell.grid(row=i // 5, column=i % 5, padx=T.S1, pady=T.S1)
-            a = tk.Label(cell, image=img, bg=T.PAGE, bd=0)
-            a.pack(padx=T.S1, pady=(T.S1, 0))
-            b = tk.Label(cell, text=spec[0], bg=T.PAGE, fg=T.TEXT2 if i == cur_id else T.MUTED, font=(T.FONT, 9))
-            b.pack(pady=(2, T.S1))
-            for w in (cell, a, b):
-                w.bind("<Button-1>", lambda e, i=i: choose({"id": i}))
-        row = tk.Frame(win, bg=T.PAGE)
-        row.pack(fill="x", padx=T.S6, pady=(T.S4, T.S6))
-        note = tk.Label(row, text="Or use a picture of your own (PNG or GIF). It is copied to your RetroCompanion "
-                                  "folder and is not sent anywhere", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9),
-                        anchor="w", justify="left", wraplength=380)
-
-        def own():
-            from tkinter import filedialog
-            path = filedialog.askopenfilename(parent=win, title="Choose a picture",
-                                              filetypes=[("Pictures", "*.png *.gif"), ("All files", "*")])
-            if not path:
+    def shop(self, item_id, what):
+        pf = self.profile
+        item = self.profile.item(item_id)
+        if item is None:
+            return
+        if what == "buy":
+            if not pf.buy(item):
                 return
-            res = avatars.keep(path)
-            if isinstance(res, dict):
-                try:
-                    tk.PhotoImage(file=res["file"])
-                except tk.TclError:
-                    res = "That file could not be read as a PNG or GIF picture"
-            if isinstance(res, dict):
-                choose(res)
-            else:
-                note.configure(text=res, fg=T.NEG)
-
-        T.button(tk, row, "Choose a picture file", own).pack(side="right", anchor="n")
-        note.pack(side="left", fill="x", expand=True, padx=(0, T.S3))
+        else:
+            pf.use(item, what == "use")
+        self.store.save()
+        self._unsynced = True
+        T.apply(pf.theme())
+        if self.overlay:
+            self.overlay.modules = set(pf.modules())
+            self.overlay.render(force=True)
+        if item["kind"] == "chime" and what != "off":
+            sound.play(item["id"])
+        self.sync()
 
     # -- updating the program ----------------------------------------------------------
-    def show_update_notice(self):
-        if self._update:
-            self.upd_lbl.configure(text="Version %s is available. Update" % self._update["version"])
-            self.upd_lbl.pack(fill="x", pady=(T.S2, 0))
-        else:
-            self.upd_lbl.pack_forget()
-
     def check_update(self):
         if self._upd_busy:
             return
@@ -1038,53 +767,18 @@ class App:
             except Exception as exc:
                 self.q.put(("update", None, "The check failed (%s)" % exc))
         threading.Thread(target=work, daemon=True).start()
-        self.fill_update()
 
     def on_update(self, info, err):
         self._upd_busy, self._update, self._upd_error = "", info, err
-        self.show_update_notice()
-        self.fill_update()
+        self.event("update", self.update_page())
 
-    def open_update(self):
-        tk = self.tk
-        if self._upd is not None and self._upd["win"].winfo_exists():
-            self._upd["win"].lift()
-            return
-        win = tk.Toplevel(self.root)
-        win.title("Update")
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        win.geometry("520x420+%d+%d" % (self.root.winfo_rootx() + 300, self.root.winfo_rooty() + 80))
-        tk.Label(win, text="Update", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 14), anchor="w").pack(
-            fill="x", padx=T.S6, pady=(T.S6, 0))
-        head = tk.Label(win, text="", bg=T.PAGE, fg=T.TEXT2, font=(T.FONT, 10), anchor="w", justify="left", wraplength=472)
-        head.pack(fill="x", padx=T.S6, pady=(T.S2, 0))
-        bar = tk.Frame(win, bg=T.PAGE)
-        bar.pack(side="bottom", fill="x", padx=T.S6, pady=T.S6)
-        go = T.button(tk, bar, "Update and restart", self.install_update, kind="primary", accent=self.sel.accent)
-        page = T.button(tk, bar, "Open the release page", lambda: webbrowser.open((self._update or {}).get("page") or update.PAGE))
-        again = T.button(tk, bar, "Check again", self.check_update, kind="quiet")
-        note = tk.Label(win, text="", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left", wraplength=472)
-        note.pack(side="bottom", fill="x", padx=T.S6, pady=(T.S2, 0))
-        t = tk.Text(win, bg=T.CARD, fg=T.TEXT2, bd=0, highlightthickness=1, highlightbackground=T.hair(T.CARD),
-                    wrap="word", font=(T.FONT, 10), cursor="arrow", padx=T.S3, pady=T.S2, height=6)
-        t.pack(fill="both", expand=True, padx=T.S6, pady=(T.S3, 0))
-        self._upd = {"win": win, "head": head, "note": note, "text": t, "go": go, "page": page, "again": again}
-        if self._update is None and not self._upd_busy:
-            self.check_update()
-        else:
-            self.fill_update()
-
-    def fill_update(self, progress=""):
-        w = self._upd
-        if w is None or not w["win"].winfo_exists():
-            return
+    def update_page(self):
         info, busy = self._update, self._upd_busy
         why = update.can_install() if info else ""
         if busy == "check":
             head, note = "Looking for a new version", ""
         elif busy == "install":
-            head, note = "Downloading version %s" % info["version"], progress or "Starting the download"
+            head, note = "Downloading version %s" % info["version"], self._upd_progress or "Starting the download"
         elif info:
             head = "Version %s is available. You have version %s" % (info["version"], VERSION)
             note = why or ("The new program is downloaded from the release page on GitHub, checked against the "
@@ -1094,33 +788,16 @@ class App:
             head, note = "The check did not work", self._upd_error
         else:
             head, note = "You have the newest version, %s" % VERSION, ""
-        w["head"].configure(text=head)
-        w["note"].configure(text=note, fg=T.NEG if (self._upd_error and not info and not busy) else T.MUTED)
-        t = w["text"]
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        if info and info.get("notes"):
-            t.insert("end", info["notes"])
-        else:                                   # nothing from the release: this program's own list of news
-            for n in NEWS[:3]:
-                t.insert("end", "%s  %s\n" % (n["date"], n["title"]))
-                for it in n["items"]:
-                    t.insert("end", "  %s\n" % it)
-        t.configure(state="disabled")
-        for b in (w["go"], w["page"], w["again"]):
-            b.pack_forget()
-        if not busy:
-            if info and not why and info.get("url"):
-                w["go"].pack(side="right")
-            if info:
-                w["page"].pack(side="right", padx=(0, T.S2))
-            w["again"].pack(side="left")
+        notes = info.get("notes") if info and info.get("notes") else "\n".join(
+            "%s  %s\n%s" % (n["date"], n["title"], "\n".join("  " + it for it in n["items"])) for n in NEWS[:3])
+        return {"head": head, "note": note, "error": bool(self._upd_error and not info and not busy), "notes": notes,
+                "busy": busy, "can": bool(info and not why and info.get("url") and not busy), "release": bool(info)}
 
     def install_update(self):
         info = self._update
         if not info or self._upd_busy or update.can_install():
             return
-        self._upd_busy, self._upd_error = "install", ""
+        self._upd_busy, self._upd_error, self._upd_progress = "install", "", ""
         dest = update.paths(sys.executable)[0]
 
         def work():
@@ -1138,12 +815,12 @@ class App:
             except Exception as exc:
                 self.q.put(("updl", 0, 0, None, "The update failed (%s)" % exc))
         threading.Thread(target=work, daemon=True).start()
-        self.fill_update()
 
     def on_download(self, done, total, path, err):
         if path is None and not err:            # still coming
             mb = lambda n: "%.1f MB" % (n / 1048576.0)
-            self.fill_update("%s of %s" % (mb(done), mb(total)) if total else mb(done))
+            self._upd_progress = "%s of %s" % (mb(done), mb(total)) if total else mb(done)
+            self.event("update", self.update_page())
             return
         self._upd_busy = ""
         if not err:
@@ -1155,185 +832,25 @@ class App:
                 err = str(exc)
         if err:
             self._upd_error = err
-            self.fill_update()
-            if self._upd is not None and self._upd["win"].winfo_exists():
-                self._upd["note"].configure(text=err, fg=T.NEG)
+            self.event("update", self.update_page())
             return
         self.quit()
 
     # -- ideas: suggest a feature, vote on the others ---------------------------------
-    def open_ideas(self):
-        tk = self.tk
-        if self._ideas is not None and self._ideas["win"].winfo_exists():
-            self._ideas["win"].destroy()
-        win = tk.Toplevel(self.root)
-        win.title("Ideas")
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        h = min(760, self.root.winfo_screenheight() - 140)
-        win.geometry("600x%d+%d+%d" % (h, self.root.winfo_rootx() + 300,
-                                       max(0, min(self.root.winfo_rooty() + 20, self.root.winfo_screenheight() - h - 100))))
-        lab = lambda text, fg=T.MUTED, font=None, **kw: tk.Label(win, text=text, bg=T.PAGE, fg=fg, font=font or (T.FONT, 9),
-                                                                 anchor="w", justify="left", **kw)
-        lab("Ideas", T.TEXT, (T.FONT, 14)).pack(fill="x", padx=T.S6, pady=(T.S6, 0))
-        lab("Tell me what Retro Companion should do next, and vote for the ideas of others. The most wanted ones "
-            "are built first. The website shows the same list", wraplength=552).pack(fill="x", padx=T.S6, pady=(2, T.S2))
-        # the form sits at the bottom; the list takes the room that is left
-        form = tk.Frame(win, bg=T.PAGE)
-        form.pack(side="bottom", fill="x", padx=T.S6, pady=(0, T.S6))
-        tk.Frame(form, bg=T.hair(T.PAGE), height=1).pack(fill="x", pady=(0, T.S3))
-        tk.Label(form, text="Suggest a feature", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 11), anchor="w").pack(fill="x")
-        title = tk.StringVar()
-        ent = dict(bg=T.RAISED, fg=T.TEXT, insertbackground=T.TEXT, relief="flat", font=(T.FONT, 10),
-                   highlightthickness=1, highlightbackground=T.hair(T.RAISED), highlightcolor=T.MUTED)
-        tk.Label(form, text="Title", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w").pack(fill="x", pady=(T.S2, 2))
-        tk.Entry(form, textvariable=title, **ent).pack(fill="x", ipady=5)
-        tk.Label(form, text="What should it do, and why would it help?", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9),
-                 anchor="w").pack(fill="x", pady=(T.S2, 2))
-        body = tk.Text(form, height=3, wrap="word", padx=6, pady=4, **ent)
-        body.pack(fill="x")
-        row = tk.Frame(form, bg=T.PAGE)
-        row.pack(fill="x", pady=(T.S3, 0))
-        T.button(tk, row, "Send the idea", self.send_idea, kind="primary", accent=self.sel.accent).pack(side="right")
-        msg = tk.Label(row, text="", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left", wraplength=400)
-        msg.pack(side="left", fill="x", expand=True)
-        box = tk.Frame(win, bg=T.PAGE)
-        box.pack(fill="both", expand=True, padx=(T.S6, T.S2), pady=(0, T.S3))
-        t = tk.Text(box, bg=T.PAGE, fg=T.TEXT2, bd=0, highlightthickness=0, wrap="word", font=(T.FONT, 10),
-                    cursor="arrow", padx=0, pady=0, spacing1=1, spacing3=2)
-        sb = T.Scroll(tk, box, t)
-        t.configure(yscrollcommand=sb.set)
-        sb.c.pack(side="right", fill="y")
-        t.pack(side="left", fill="both", expand=True)
-        t.tag_configure("group", foreground=T.TEXT, font=(T.FONT, 11), spacing1=T.S4)
-        t.tag_configure("note", foreground=T.MUTED, font=(T.FONT, 9))
-        t.tag_configure("votes", foreground=T.TEXT, font=(T.MONO, 10), spacing1=T.S3)
-        t.tag_configure("mine", foreground=T.accent_text(self.sel.accent))
-        t.tag_configure("head", foreground=T.TEXT, font=(T.FONT, 11))
-        t.tag_configure("item", lmargin1=52, lmargin2=52)
-        t.tag_configure("link", foreground=T.MUTED, font=(T.FONT, 9, "underline"))
-        t.insert("end", "Loading the list", "note")
-        t.configure(state="disabled")
-        self._ideas = {"win": win, "text": t, "msg": msg, "title": title, "body": body}
-        if not self.account.signed_in:
-            msg.configure(text="Voting and suggesting need a free account: open your profile and sign in")
-        self.net("ideas", "GET", "/api/ideas")
-
-    def fill_ideas(self, res, err):
-        w = self._ideas
-        if w is None or not w["win"].winfo_exists():
-            return
-        t = w["text"]
-        top = t.yview()[0]
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        if err is not None:
-            t.insert("end", "The list could not be loaded: %s" % err, "note")
-            t.configure(state="disabled")
-            return
-        ideas = res.get("ideas", [])
-        groups = [("Your ideas", "Each new idea is read before it shows up for everyone",
-                   [i for i in ideas if i["status"] in ("new", "declined")]),
-                  ("Planned", "Decided: these get built", [i for i in ideas if i["status"] == "planned"]),
-                  ("Open for votes", "The most wanted ones are built first", [i for i in ideas if i["status"] == "open"]),
-                  ("Done", "Suggested here and now in the program", [i for i in ideas if i["status"] == "done"])]
-        if not ideas:
-            t.insert("end", "No ideas yet. Send the first one", "note")
-        for name, note, items in groups:
-            if not items:
-                continue
-            t.insert("end", name + "\n", "group")
-            t.insert("end", note + "\n", "note")
-            for i in items:
-                t.insert("end", "%3d   " % i["votes"], ("votes", "mine") if i["voted"] else "votes")
-                t.insert("end", i["title"], "head")
-                if i["status"] in ("open", "planned"):
-                    tag = "v%d" % i["id"]
-                    t.tag_configure(tag)
-                    t.tag_bind(tag, "<Button-1>", lambda e, n=i["id"]: self.vote_idea(n))
-                    t.tag_bind(tag, "<Enter>", lambda e: t.configure(cursor="hand2"))
-                    t.tag_bind(tag, "<Leave>", lambda e: t.configure(cursor="arrow"))
-                    t.insert("end", "   ")
-                    t.insert("end", "Take back my vote" if i["voted"] else "Vote", ("link", tag))
-                t.insert("end", "\n")
-                if i.get("text"):
-                    t.insert("end", i["text"] + "\n", "item")
-                if i.get("reply"):
-                    t.insert("end", "Answer: %s\n" % i["reply"], ("item", "head"))
-                state = {"new": " · waiting for review, only you see it", "declined": " · not taken up"}.get(i["status"], "")
-                t.insert("end", "Suggested by %s · %s%s\n" % (i["name"], time.strftime("%d %b %Y", time.localtime(i["created"])),
-                                                              state), ("item", "note"))
-        t.configure(state="disabled")
-        t.yview_moveto(top)
-
     def vote_idea(self, idea):
         if not self.account.signed_in:
-            self._ideas["msg"].configure(text="Voting needs a free account: open your profile and sign in", fg=T.NEG)
-            return
-        self._ideas["msg"].configure(text="", fg=T.MUTED)
-        self.net("idea_vote", "POST", "/api/ideas/vote", {"id": idea})
+            return "Voting needs a free account: open your profile and sign in"
+        self.net("idea_vote", "POST", "/api/ideas/vote", {"id": int(idea)})
+        return ""
 
-    def send_idea(self):
-        w = self._ideas
+    def send_idea(self, title, text):
         if not self.account.signed_in:
-            w["msg"].configure(text="Suggesting needs a free account: open your profile and sign in", fg=T.NEG)
-            return
-        title = w["title"].get().strip()
+            return "Suggesting needs a free account: open your profile and sign in"
+        title = (title or "").strip()
         if len(title) < 6:
-            w["msg"].configure(text="Give the idea a title of at least 6 characters", fg=T.NEG)
-            return
-        w["msg"].configure(text="Sending", fg=T.MUTED)
-        self.net("idea_send", "POST", "/api/ideas", {"title": title, "text": w["body"].get("1.0", "end").strip()})
-
-    # -- what is new ---------------------------------------------------------------
-    def open_news(self):
-        tk = self.tk
-        win = tk.Toplevel(self.root)
-        win.title("What's new")
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        win.geometry("560x560+%d+%d" % (self.root.winfo_rootx() + 300, self.root.winfo_rooty() + 40))
-        tk.Label(win, text="What's new", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 14), anchor="w").pack(
-            fill="x", padx=T.S6, pady=(T.S6, T.S2))
-        box = tk.Frame(win, bg=T.PAGE)
-        box.pack(fill="both", expand=True, padx=(T.S6, T.S2), pady=(0, T.S6))
-        t = tk.Text(box, bg=T.PAGE, fg=T.TEXT2, bd=0, highlightthickness=0, wrap="word", font=(T.FONT, 10),
-                    cursor="arrow", padx=0, pady=0, spacing1=2, spacing3=4)
-        sb = T.Scroll(tk, box, t)
-        t.configure(yscrollcommand=sb.set)
-        sb.c.pack(side="right", fill="y")
-        t.pack(side="left", fill="both", expand=True)
-        t.tag_configure("date", foreground=T.MUTED, font=(T.MONO, 9), spacing1=T.S4)
-        t.tag_configure("head", foreground=T.TEXT, font=(T.FONT, 12))
-        t.tag_configure("item", lmargin1=T.S4, lmargin2=T.S4)
-        for n in NEWS:
-            t.insert("end", n["date"] + "\n", "date")
-            t.insert("end", n["title"] + "\n", "head")
-            for it in n["items"]:
-                t.insert("end", it + "\n", "item")
-        t.configure(state="disabled")
-
-    def shop(self, item, what):
-        pf = self.profile
-        before = (pf.theme(), pf.modules())
-        win = self._profile_win
-        if win is not None and win.winfo_exists():
-            self._shop_y = win._shop.yview()[0]
-        if what == "buy":
-            if not pf.buy(item):
-                return
-        else:
-            pf.use(item, what == "use")
-        self.store.save()
-        self._unsynced = True
-        if (pf.theme(), pf.modules()) != before:        # only these change how the windows are built
-            self.restyle()
-        else:
-            self.set_avatar()
-        if item["kind"] == "chime" and what != "off":
-            sound.play(item["id"])
-        self.open_profile()
-        self.sync()
+            return "Give the idea a title of at least 6 characters"
+        self.net("idea_send", "POST", "/api/ideas", {"title": title, "text": (text or "").strip()})
+        return ""
 
     # ------------------------------------------------------------------ account and sync
     def net(self, tag, *call):
@@ -1386,62 +903,51 @@ class App:
                 a["page"] = res["user"].get("page") or ""
                 self._unsynced = False
                 self.store.save()
-                if self.profile.theme() != self._theme or (self.overlay and self.overlay.modules != self.profile.modules()):
-                    self.restyle()
-            self.refresh(force=True)
-            if self._profile_win is not None and self._profile_win.winfo_exists():
-                self.open_profile()
+                T.apply(self.profile.theme())
+                if self.overlay and self.overlay.modules != set(self.profile.modules()):
+                    self.overlay.modules = set(self.profile.modules())
+                    self.overlay.render(force=True)
+            self.event("profile")
         elif tag == "board":
-            self.fill_leaderboard(res, err)
+            self.event("board", {"error": str(err)} if err is not None else {
+                "players": res.get("players") or [], "total": res.get("total", len(res.get("players") or [])),
+                "me": [self.account.s.get("name"), self.account.s.get("rank")] if self.account.signed_in else None})
         elif tag == "rarity":
             if err is None and isinstance(res.get("players"), dict) and isinstance(res.get("ach"), dict):
                 self._rarity = res
-                self.refresh(force=self.tab == "ach")
         elif tag == "public":
             if err is None:
                 self.account.s["page"] = res.get("page") or ""
                 self.store.save()
             else:
                 self.account.s["sync_error"] = str(err)
-            if self._profile_win is not None and self._profile_win.winfo_exists():
-                self.open_profile()
+            self.event("profile")
         elif tag == "ideas":
-            self.fill_ideas(res, err)
+            self.event("ideas", {"error": str(err)} if err is not None else {"ideas": res.get("ideas", [])})
         elif tag in ("idea_vote", "idea_send"):
-            w = self._ideas
-            if w is None or not w["win"].winfo_exists():
-                return
             if err is not None:
                 if err.status == 401:
                     self.account.forget()
                     self.store.save()
-                w["msg"].configure(text=str(err), fg=T.NEG)
+                self.event("idea_msg", {"text": str(err), "error": True})
                 return
             if tag == "idea_send":
-                w["title"].set("")
-                w["body"].delete("1.0", "end")
-                w["msg"].configure(text="Thank you. Your idea shows up for everyone once it has been read", fg=T.TEXT2)
+                self.event("idea_msg", {"text": "Thank you. Your idea shows up for everyone once it has been read",
+                                        "error": False, "sent": True})
             self.net("ideas", "GET", "/api/ideas")
         elif tag in ("auth", "code", "delete"):
-            f = self._form
-            if f is None or not f["win"].winfo_exists():
-                return
             if err is not None:
-                f["msg"].configure(text=str(err), fg=T.NEG)
+                self.event("form", {"error": str(err)})
                 return
             if tag == "code":                       # the reset code is on its way: ask for it
-                email = f["vars"]["email"].get().strip()
-                self.account_form("code", email=email)
+                self.event("form", {"next": "code", "email": self._form_email})
                 return
             if tag == "delete":
                 self.account.forget()
             else:
                 self.account.keep(res)
             self.store.save()
-            f["win"].destroy()
-            self._form = None
-            self.refresh(force=True)
-            self.open_profile()
+            self.event("form", {"done": True})
             self.sync()
 
     def sign_out(self):
@@ -1449,145 +955,23 @@ class App:
             self.net("logout", "POST", "/api/logout", {})
         self.account.forget()
         self.store.save()
-        self.refresh(force=True)
-        self.open_profile()
 
-    def account_form(self, mode, email=""):
-        """One small window for: login, create, forgot (ask for a reset code), code (use it), delete."""
-        tk = self.tk
-        if self._form is not None and self._form["win"].winfo_exists():
-            self._form["win"].destroy()
-        S2, S3, S6 = T.S2, T.S3, T.S6
-        spec = {
-            "login": ("Sign in", (("email", "Email address"), ("password", "Password")), "Sign in", ""),
-            "create": ("Create account", (("name", "Player name, shown on the leaderboard"), ("email", "Email address"),
-                                          ("password", "Password, at least 8 characters")), "Create account",
-                       "Your email address is used only to sign in and to reset your password. Your player name, "
-                       "points and trophies appear on the public leaderboard. You can delete the account at any time. "
-                       "Details: retro.dieergames.hu/privacy"),
-            "forgot": ("Forgot the password", (("email", "Email address"),), "Send code",
-                       "A six-digit code is sent to this address, if it has an account"),
-            "code": ("Choose a new password", (("code", "Code from the email"), ("password", "New password, at least 8 characters")),
-                     "Set password", "The code was sent to %s and works for 30 minutes" % email),
-            "delete": ("Delete account", (("password", "Password"),), "Delete account",
-                       "This removes the account and everything stored for it on the server. "
-                       "What is on this computer stays"),
-        }[mode]
-        title, fields, action, note = spec
-        win = tk.Toplevel(self.root)
-        win.title(title)
-        win.configure(bg=T.PAGE)
-        win.transient(self.root)
-        win.geometry("+%d+%d" % (self.root.winfo_rootx() + 360, self.root.winfo_rooty() + 120))
-        lab = lambda text, fg=None, font=None, **kw: tk.Label(win, text=text, bg=T.PAGE, fg=fg or T.MUTED,
-                                                              font=font or (T.FONT, 9), anchor="w", justify="left", **kw)
-        lab(title, T.TEXT, (T.FONT, 14)).pack(fill="x", padx=S6, pady=(S6, 0))
-        if note:
-            lab(note, wraplength=360).pack(fill="x", padx=S6, pady=(S2, 0))
-        vars_ = {"email": tk.StringVar(value=email)}
-        first = None
-        for key, label in fields:
-            lab(label).pack(fill="x", padx=S6, pady=(S3, 2))
-            v = vars_[key] = tk.StringVar(value=email if key == "email" else "")
-            ent = tk.Entry(win, textvariable=v, show="•" if key == "password" else "", width=44, bg=T.RAISED, fg=T.TEXT,
-                           insertbackground=T.TEXT, relief="flat", font=(T.FONT, 10), highlightthickness=1,
-                           highlightbackground=T.hair(T.RAISED), highlightcolor=T.MUTED)
-            ent.pack(fill="x", padx=S6, ipady=6)
-            first = first or ent
-        msg = lab("", wraplength=360)
-        msg.pack(fill="x", padx=S6, pady=(S3, 0))
-
-        def submit():
-            d = {k: v.get() if k == "password" else v.get().strip() for k, v in vars_.items()}
-            msg.configure(text="Working", fg=T.MUTED)
-            if mode == "login":
-                self.net("auth", "POST", "/api/login", {"email": d["email"], "password": d["password"]})
-            elif mode == "create":
-                self.net("auth", "POST", "/api/register", {"email": d["email"], "password": d["password"], "name": d["name"]})
-            elif mode == "forgot":
-                self.net("code", "POST", "/api/reset/request", {"email": d["email"]})
-            elif mode == "code":
-                self.net("auth", "POST", "/api/reset/confirm", {"email": d["email"], "code": d["code"], "password": d["password"]})
-            else:
-                self.net("delete", "POST", "/api/account/delete", {"password": d["password"]})
-
-        bar = tk.Frame(win, bg=T.PAGE)
-        bar.pack(fill="x", padx=S6, pady=S6)
-        T.button(tk, bar, action, submit, kind="primary", accent=self.sel.accent).pack(side="right")
-        T.button(tk, bar, "Cancel", win.destroy).pack(side="right", padx=(0, S2))
+    def account_send(self, mode, d):
+        """One of the account forms was sent: login, create, forgot (ask for a reset code), code (use it), delete."""
+        d = {k: (v if k == "password" else str(v or "").strip()) for k, v in (d or {}).items()}
+        self._form_mode, self._form_email = mode, d.get("email", "")
         if mode == "login":
-            T.button(tk, bar, "Forgot the password", lambda: self.account_form("forgot", vars_["email"].get().strip()),
-                     kind="quiet").pack(side="left")
-        win.bind("<Return>", lambda e: submit())
-        if first is not None:
-            first.focus_set()
-        self._form = {"win": win, "msg": msg, "vars": vars_, "mode": mode, "submit": submit}
-
-    def open_leaderboard(self):
-        tk = self.tk
-        if self._board is not None and self._board["win"].winfo_exists():
-            self._board["win"].destroy()
-        win = tk.Toplevel(self.root)
-        win.title("Leaderboard")
-        win.configure(bg=T.PAGE)
-        win.geometry("620x520+%d+%d" % (self.root.winfo_rootx() + 300, self.root.winfo_rooty() + 80))
-        win.transient(self.root)
-        tk.Label(win, text="Leaderboard", bg=T.PAGE, fg=T.TEXT, font=(T.FONT, 14), anchor="w").pack(
-            fill="x", padx=T.S6, pady=(T.S6, 0))
-        sub = tk.Label(win, text="Asking the server", bg=T.PAGE, fg=T.MUTED, font=(T.FONT, 9), anchor="w", justify="left",
-                       wraplength=560)
-        sub.pack(fill="x", padx=T.S6, pady=(T.S2, T.S3))
-        text = tk.Text(win, bg=T.PAGE, fg=T.TEXT, bd=0, highlightthickness=0, wrap="none", cursor="arrow",
-                       font=(T.FONT, 10), spacing1=4, spacing3=4, tabs=("36", "right", "52", "left", "230", "left", "420", "right"),
-                       selectbackground=T.RAISED, selectforeground=T.TEXT, state="disabled")
-        text.pack(fill="both", expand=True, padx=T.S6, pady=(0, T.S6))
-        text.tag_configure("num", foreground=T.MUTED, font=(T.MONO, 10))
-        text.tag_configure("dim", foreground=T.TEXT2)
-        text.tag_configure("me", foreground=T.accent_text(self.sel.accent))
-        self._board = {"win": win, "sub": sub, "text": text}
-        self.net("board", "GET", "/api/leaderboard?limit=50")
-
-    def fill_leaderboard(self, res, err):
-        b = self._board
-        if b is None or not b["win"].winfo_exists():
-            return
-        if err is not None:
-            b["sub"].configure(text=str(err), fg=T.NEG)
-            return
-        players = res.get("players") or []
-        b["sub"].configure(fg=T.MUTED, text=("%d players with trophies. Points come from achievements; the server counts "
-                                             "them from what each player has unlocked" % res.get("total", len(players)))
-                           if players else "Nobody is on the board yet. Sign in and earn a trophy to be the first")
-        t, me = b["text"], self.account.s.get("name") if self.account.signed_in else None
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        for p in players:
-            mine = ("me",) if p["name"] == me and p.get("rank") == self.account.s.get("rank") else ()
-            tr = p.get("trophies") or {}
-            t.insert("end", "\t%d" % p["rank"], ("num",) + mine)
-            t.insert("end", "\t%s" % p["name"], mine)
-            t.insert("end", "\tLevel %d · %s" % (p.get("level", 1), p.get("title", "")), ("dim",))
-            t.insert("end", "\t%s\n" % "{:,}".format(p["points"]), ("num",) + mine)
-            t.insert("end", "\t\t%s\n" % (" · ".join("%d %s" % (tr[g], g) for g in reversed(GRADES) if tr.get(g)) or "no trophies"),
-                     ("dim",))
-        t.configure(state="disabled")
-
-    def restyle(self):
-        """Rebuild every window with the theme and modules now in use."""
-        pid = self.overlay_pid
-        if self.overlay:
-            self.overlay.close()
-            self.overlay = self.overlay_pid = None
-        self._theme = self.profile.theme()
-        T.apply(self._theme)
-        for w in self.root.winfo_children():
-            w.destroy()
-        self.root.configure(bg=T.PAGE)
-        self._sig = self._banner_key = self._shown_cur = None
-        self.build()
-        self.select(self.sel)
-        if pid:
-            self.open_overlay(pid)
+            self.net("auth", "POST", "/api/login", {"email": d.get("email", ""), "password": d.get("password", "")})
+        elif mode == "create":
+            self.net("auth", "POST", "/api/register", {"email": d.get("email", ""), "password": d.get("password", ""),
+                                                        "name": d.get("name", "")})
+        elif mode == "forgot":
+            self.net("code", "POST", "/api/reset/request", {"email": d.get("email", "")})
+        elif mode == "code":
+            self.net("auth", "POST", "/api/reset/confirm", {"email": d.get("email", ""), "code": d.get("code", ""),
+                                                             "password": d.get("password", "")})
+        elif mode == "delete":
+            self.net("delete", "POST", "/api/account/delete", {"password": d.get("password", "")})
 
     def rarity_text(self, pid, aid):
         """", 12% of players" from the server's count; '' while too few people play the game for it to mean anything."""
@@ -1602,111 +986,26 @@ class App:
         self._unsynced = True
         self.say(why, error=bool(why))
 
-    def fill_achievements(self):
-        """Same margin layout as the walkthrough: mark, points in mono, title; text below."""
-        t, ach = self.text, self.ach[self.sel.id]
-        top = t.yview()[0]
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        last, shown = None, {a["id"] for gid, a in self.profile.showcase() if gid == self.sel.id}
-        for a in ach.items:
-            rare = self.rarity_text(self.sel.id, a["id"])
-            tag = "a:" + a["id"]
-            if a["group"] != last:
-                last = a["group"]
-                got = sum(1 for x in ach.items if x["group"] == last and x["id"] in ach.unlocked)
-                t.insert("end", "%s  ·  %d of %d\n" % (last, got, sum(1 for x in ach.items if x["group"] == last)), "ch")
-            when = ach.unlocked.get(a["id"])
-            hidden = a.get("secret") and not when
-            t.insert("end", "✓" if when else "", ("head", "mark"))
-            t.insert("end", "\t%d" % a["points"], ("head", "num") + (("cur",) if when else ()))
-            t.insert("end", "\t" + ("Hidden achievement" if hidden else a["title"]), ("head", tag) + (() if when else ("done",)))
-            prog = ach.progress.get(a["id"])
-            if when:
-                t.insert("end", "    %s · %s%s%s" % (grade(a["points"]), time.strftime("%Y-%m-%d", time.localtime(when)), rare,
-                                                    " · on your profile" if a["id"] in shown else ""), ("head", "here", tag))
-                t.tag_bind(tag, "<Button-1>", lambda e, i=a["id"]: self.toggle_show(i))
-            elif prog and not hidden:
-                t.insert("end", "    %s · %s / %s%s" % (grade(a["points"]), "{:,}".format(prog[0]), "{:,}".format(prog[1]), rare),
-                         ("head", "here"))
-            else:
-                t.insert("end", "    " + grade(a["points"]) + rare, ("head", "here"))
-            t.insert("end", "\n", "head")
-            t.insert("end", ("Keep playing to find it" if hidden else a["text"]) + "\n", "line")
-        t.configure(state="disabled")
-        t.yview_moveto(top)
-
-    def fill_walkthrough(self):
-        t, p, pr = self.text, self.sel, self.progress[self.sel.id]
-        top = t.yview()[0]
-        t.configure(state="normal")
-        t.delete("1.0", "end")
-        cur, last_ch = pr.current(), None
-        for i, s in enumerate(p.steps):
-            if s.get("ch") != last_ch:
-                last_ch = s.get("ch")
-                t.insert("end", (last_ch or "") + "\n", "ch")
-            d = pr.is_done(i)
-            here = i == cur and not d
-            tag = "s%d" % i
-            t.insert("end", "✓" if d else "", ("head", "mark", tag))
-            t.insert("end", "\t%d" % (i + 1), ("head", "num", tag) + (("cur",) if here else ()))
-            t.insert("end", "\t" + s["title"], ("head", tag) + (("done",) if d else ()))
-            if here:
-                t.insert("end", "    current step", ("head", "here", tag))
-            t.insert("end", "\n", ("head", tag))
-            if i == cur:
-                t.mark_set("current_step", "end-2l")
-            if i == cur or not d:
-                for ln in s["lines"]:
-                    t.insert("end", ln + "\n", ("line", tag))
-            t.tag_bind(tag, "<Button-1>", lambda e, i=i: self.toggle_step(i))
-        t.configure(state="disabled")
-        if getattr(self, "_shown_cur", None) != (p.id, cur):      # new game page or new current step
-            self._shown_cur = (p.id, cur)
-            t.yview("current_step linestart -2l" if cur > 1 else "1.0")
-        else:
-            t.yview_moveto(top)
-
     def toggle_step(self, i):
-        self.progress[self.sel.id].toggle(i)
-        self.refresh(force=True)
+        self.progress[self.sel.id].toggle(int(i))
         if self.overlay:
             self.overlay.render(force=True)
 
     def reset_progress(self):
-        b = self.reset_btn
-        if b.cget("text") != "Click again to reset":
-            b._fg = T.NEG
-            b.configure(text="Click again to reset", fg=T.NEG)
-            self.root.after(3000, self._reset_idle)
-            return
         self.progress[self.sel.id].reset()
-        self._reset_idle()
-        self.refresh(force=True)
-
-    def _reset_idle(self):
-        self.reset_btn._fg = T.MUTED
-        self.reset_btn.configure(text="Reset progress", fg=T.MUTED)
+        if self.overlay and self.overlay_pid == self.sel.id:
+            self.overlay.render(force=True)
 
     # ------------------------------------------------------------------ actions
     def say(self, text, error=False):
         self.message = ("!" if error else "") + text
-        self.refresh(force=True)
 
-    def choose_rom(self):
-        from tkinter import filedialog
-        p = self.sel
-        types = [("%s ROM" % p.system, " ".join("*" + e for e in p.rom_exts) or "*"), ("All files", "*")]
-        path = filedialog.askopenfilename(parent=self.root, title="Choose the ROM for " + p.title, filetypes=types)
-        if path:
-            self.store.game(p.id)["rom"] = path
-            self.store.save()
-            err = self.prepare_game(p, path)
-            self.say(err, error=True) if err else self.say("")
-            if err:
-                return None
-        return path
+    def set_rom(self, p, path):
+        self.store.game(p.id)["rom"] = path
+        self.store.save()
+        err = self.prepare_game(p, path)
+        self.say(err, error=True) if err else self.say("")
+        return not err
 
     def prepare_game(self, p, path):
         """Let a plugin read its tables from the player's ROM. '' or an error message."""
@@ -1717,42 +1016,44 @@ class App:
         except Exception as exc:                 # a plugin bug must not take the library down
             err = "Could not read the game's tables (%s)" % exc
         if not err:
-            self._banner_key = None
-            self.draw_banner()
+            self._images = {k: v for k, v in self._images.items() if not k.startswith(("banner/", "gameav/"))}
             if self.overlay and self.overlay_pid == p.id:
                 self.overlay.render(force=True)
         return err
 
     def play(self):
+        """'' when RetroArch was started, 'rom' when a ROM has to be chosen first, else a message is set."""
         p = self.sel
         if self.live_pid == p.id:
-            return self.say("%s is already running." % p.title)
+            self.say("%s is already running." % p.title)
+            return ""
         exe = self.store.settings.get("retroarch") or ra.find_install()
         if not exe or not os.path.isfile(exe):
-            self.open_settings()
-            return self.say("RetroArch was not found. Set its location in Settings.", error=True)
+            self.say("RetroArch was not found. Set its location in Settings.", error=True)
+            return "settings"
         rom = self.store.game(p.id).get("rom")
         if not rom or not os.path.isfile(rom):
-            rom = self.choose_rom()
-            if not rom:
-                return
+            return "rom"
         name, core = ra.find_core(exe, p.cores)
         if not core:
-            return self.say("No suitable core is installed (%s). In RetroArch: Online Updater > Core Downloader."
-                            % ", ".join(p.cores), error=True)
+            self.say("No suitable core is installed (%s). In RetroArch: Online Updater > Core Downloader."
+                     % ", ".join(p.cores), error=True)
+            return ""
         self.put_back_ra(force=True)              # an earlier session's settings first, so they are not taken as "before"
         if ra.running((self.store.settings.get("ra_undo") or {}).get("pid")):
-            return self.say("Close the RetroArch started earlier first: its settings are put back when it closes.",
-                            error=True)
+            self.say("Close the RetroArch started earlier first: its settings are put back when it closes.", error=True)
+            return ""
         try:
             _, undo = ra.launch(exe, core, rom, self.port, window=self.screen_plan(p)[0])
         except OSError as exc:
-            return self.say("Could not start RetroArch: %s" % exc, error=True)
+            self.say("Could not start RetroArch: %s" % exc, error=True)
+            return ""
         self.store.settings["ra_undo"] = undo
         self.store.settings["retroarch"] = exe
         self.store.save()
         self.forced, self.dismissed = p.id, None
         self.say("Starting RetroArch with the %s core…" % name)
+        return ""
 
     def layout_choice(self):
         """docked: the game's window at the left, the modules beside it; window: the game over the work area, the
@@ -1793,18 +1094,19 @@ class App:
             return
         self.forced, self.dismissed = p.id, None
         self.open_overlay(p.id)
-        self.refresh(force=True)
 
     def open_overlay(self, pid):
+        if self.shell is None:
+            return
         if self.overlay:
             self.overlay.close()
         p = self.by_id[pid]
         ui = self.store.game(pid).setdefault("ui", {})
-        self.overlay = Overlay(self.tk, self.root, p, self.progress[pid], ui, self.mark_dirty, self.overlay_closed,
+        self.overlay = Overlay(self.shell, p, self.progress[pid], ui, self.mark_dirty, self.overlay_closed,
                                ach=self.ach[pid], modules=self.profile.modules(),
                                log=self.store.game(pid).setdefault("log", []),
                                look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")},
-                               dock=self.screen_plan(p)[1])
+                               dock=self.screen_plan(p)[1], later=self.later, area=ra.work_area())
         self.overlay_pid = pid
 
     def overlay_closed(self):
@@ -1812,138 +1114,53 @@ class App:
         if self.forced == self.overlay_pid:
             self.forced = None
         self.overlay = self.overlay_pid = None
-        self.refresh(force=True)
 
-    def open_settings(self):
-        tk = self.tk
-        if getattr(self, "_settings", None) and self._settings.winfo_exists():
-            self._settings.lift()
-            return
-        S1, S2, S4, S6 = T.S1, T.S2, T.S4, T.S6
-        win = self._settings = tk.Toplevel(self.root)
-        win.title("Settings")
-        win.configure(bg=T.PAGE)
-        win.geometry("640x720")
-        win.transient(self.root)
-        win.lift()
+    # -- settings ----------------------------------------------------------------
+    def settings_page(self):
         s = self.store.settings
-        exe = tk.StringVar(value=s.get("retroarch") or ra.find_install())
-        auto = tk.BooleanVar(value=s.get("auto_overlay", True))
-        ra_msg = tk.BooleanVar(value=s.get("ra_msg", True))
-        ra_shot = tk.BooleanVar(value=s.get("ra_shot", False))
-        lay = tk.StringVar(value=self.layout_choice())
-        disc = tk.BooleanVar(value=s.get("discord", False))
-        disc_app = tk.StringVar(value=s.get("discord_app", ""))
-        lab = lambda text, fg=T.MUTED, **kw: tk.Label(win, text=text, bg=T.PAGE, fg=fg, font=(T.FONT, 9), anchor="w",
-                                                      justify="left", **kw)
-        lab("RetroArch program").pack(fill="x", padx=S6, pady=(S6, S2))
-        row = tk.Frame(win, bg=T.PAGE)
-        row.pack(fill="x", padx=S6)
-        ent = tk.Entry(row, textvariable=exe, bg=T.RAISED, fg=T.TEXT, insertbackground=T.TEXT, relief="flat",
-                       font=(T.MONO, 10), highlightthickness=1, highlightbackground=T.hair(T.RAISED),
-                       highlightcolor=T.MUTED)
-        ent.pack(side="left", fill="x", expand=True, ipady=6)
-        info = lab("", wraplength=590)
-
-        def check():
-            e = exe.get().strip()
-            if not e or not os.path.isfile(e):
-                info.configure(text="Not found. Browse to retroarch.exe (or the RetroArch program on your system)", fg=T.NEG)
-                return
-            cfg = ra.config_path(e)
-            val = ra.config_value(e, "network_cmd_enable")
-            port = ra.config_value(e, "network_cmd_port")
-            net = {"true": "on", "false": "off"}.get(val, "unknown")
-            cores = [n for n in sorted({c for p in self.plugins for c in p.cores}) if ra.find_core(e, (n,))[1]]
-            info.configure(fg=T.TEXT2, text="Config file: %s\nNetwork Commands: %s%s. Games started with Play get them "
-                           "switched on for that session\nInstalled cores your games can use: %s" % (
-                               cfg or "not found", net, ", port " + port if port else "", ", ".join(cores) or "none found"))
-
-        def browse():
-            from tkinter import filedialog
-            path = filedialog.askopenfilename(parent=win, title="Locate RetroArch")
-            if path:
-                exe.set(path)
-                check()
-
-        T.button(tk, row, "Browse", browse).pack(side="left", padx=(S2, 0))
-        T.button(tk, row, "Detect", lambda: (exe.set(ra.find_install()), check())).pack(side="left", padx=(S2, 0))
-        info.pack(fill="x", padx=S6, pady=(T.S3, 0))
-        tk.Checkbutton(win, text="Open the overlay when a supported game is running", variable=auto,
-                       bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED, activebackground=T.PAGE, activeforeground=T.TEXT,
-                       font=(T.FONT, 10), anchor="w", bd=0, highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S6, 0))
-        upd = tk.BooleanVar(value=s.get("update_check", True))
-        cov = tk.BooleanVar(value=s.get("covers", True))
-        lab("Where the game and the overlay go when Play starts a game").pack(fill="x", padx=S6, pady=(S6, S1))
-        for value, text in LAYOUTS.items():
-            tk.Radiobutton(win, text=text, variable=lay, value=value, bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED,
-                           activebackground=T.PAGE, activeforeground=T.TEXT, font=(T.FONT, 10), anchor="w", bd=0,
-                           highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S1, 0))
-        lab("Over fullscreen RetroArch each change of an overlay module can cost the game a few frames; beside "
-            "the game or in a window it does not. Your retroarch.cfg gets its own settings back when RetroArch "
-            "closes", wraplength=590).pack(fill="x", padx=S6, pady=(S2, S4))
-        for var, text in ((upd, "Look for a new version when the program starts"),
-                          (cov, "Show box art in the library, fetched once from libretro's public collection"),
-                          (ra_msg, "Show an earned achievement as a message inside RetroArch too"),
-                          (ra_shot, "Save a RetroArch screenshot when an achievement is earned"),
-                          (disc, "Show the game I am playing on Discord")):
-            tk.Checkbutton(win, text=text, variable=var, bg=T.PAGE, fg=T.TEXT, selectcolor=T.RAISED,
-                           activebackground=T.PAGE, activeforeground=T.TEXT, font=(T.FONT, 10), anchor="w", bd=0,
-                           highlightthickness=0).pack(fill="x", padx=S6 - 4, pady=(S2, 0))
-        lab("The message helps in exclusive fullscreen, where the overlay cannot show. Discord shows the game, "
-            "your level and place, and the step you are on; it works through the Discord program on this computer",
-            wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
-        if not discord.APP_ID:
-            lab("Discord application ID").pack(fill="x", padx=S6, pady=(S4, S2))
-            tk.Entry(win, textvariable=disc_app, bg=T.RAISED, fg=T.TEXT, insertbackground=T.TEXT, relief="flat",
-                     font=(T.MONO, 10), highlightthickness=1, highlightbackground=T.hair(T.RAISED),
-                     highlightcolor=T.MUTED).pack(fill="x", padx=S6, ipady=6)
-            lab("Needed for Discord until Retro Companion has its own: the ID of an application made on "
-                "discord.com/developers. It is a public number, not a password", wraplength=590).pack(
-                fill="x", padx=S6, pady=(S2, 0))
-        lab("MobyGames API key").pack(fill="x", padx=S6, pady=(S4, S2))
-        mkey = tk.StringVar(value=s.get("moby_key", ""))
-        tk.Entry(win, textvariable=mkey, show="•", bg=T.RAISED, fg=T.TEXT, insertbackground=T.TEXT, relief="flat",
-                 font=(T.MONO, 10), highlightthickness=1, highlightbackground=T.hair(T.RAISED),
-                 highlightcolor=T.MUTED).pack(fill="x", padx=S6, ipady=6)
-        lab("Optional. Fills the About tab of a game with information from MobyGames. The key is on your MobyGames "
-            "API page; it is kept in the settings file on this computer and sent only to MobyGames",
-            wraplength=590).pack(fill="x", padx=S6, pady=(S2, 0))
         from games import USER_DIR
-        lab("Extra game plugins are loaded from %s" % USER_DIR, wraplength=590).pack(fill="x", padx=S6, pady=(S4, 0))
-        if self.plugin_errors:
-            lab("Plugins that failed to load: " + "; ".join(self.plugin_errors), fg=T.NEG, wraplength=590).pack(
-                fill="x", padx=S6, pady=(S2, 0))
+        return {"retroarch": s.get("retroarch") or ra.find_install() or "", "auto_overlay": s.get("auto_overlay", True),
+                "ra_msg": s.get("ra_msg", True), "ra_shot": s.get("ra_shot", False), "layout": self.layout_choice(),
+                "layouts": [[k, v] for k, v in LAYOUTS.items()], "discord": s.get("discord", False),
+                "discord_app": s.get("discord_app", ""), "need_discord_app": not discord.APP_ID,
+                "moby_key": s.get("moby_key", ""), "update_check": s.get("update_check", True),
+                "covers": s.get("covers", True), "user_dir": USER_DIR, "plugin_errors": self.plugin_errors,
+                "check": self.check_ra(s.get("retroarch") or ra.find_install() or "")}
 
-        def save():
-            s["retroarch"] = exe.get().strip()
-            s["auto_overlay"] = bool(auto.get())
-            s["moby_key"] = mkey.get().strip()
-            s["ra_msg"], s["ra_shot"], s["discord"] = bool(ra_msg.get()), bool(ra_shot.get()), bool(disc.get())
-            s["update_check"] = bool(upd.get())
-            s["ra_layout"] = lay.get()
-            s.pop("ra_window", None)
-            if self.overlay:
-                self.overlay.set_dock(self.screen_plan(self.overlay.p)[1])
-            s["covers"] = bool(cov.get())
-            for pid in self.arts:
-                self.show_cover(pid)
-            self.load_covers()
-            s["discord_app"] = disc_app.get().strip()
-            self.presence.app_id = s["discord_app"] or discord.APP_ID
-            if not s["discord"]:
-                self.presence.set(None)
-            self.store.save()
-            win.destroy()
-            if self.tab == "about":
-                self.load_moby()
-                self.refresh(force=True)
+    def check_ra(self, e):
+        e = (e or "").strip()
+        if not e or not os.path.isfile(e):
+            return {"error": True, "text": "Not found. Browse to retroarch.exe (or the RetroArch program on your system)"}
+        cfg = ra.config_path(e)
+        val = ra.config_value(e, "network_cmd_enable")
+        port = ra.config_value(e, "network_cmd_port")
+        net = {"true": "on", "false": "off"}.get(val, "unknown")
+        cores = [n for n in sorted({c for p in self.plugins for c in p.cores}) if ra.find_core(e, (n,))[1]]
+        return {"error": False, "text": "Config file: %s\nNetwork Commands: %s%s. Games started with Play get them "
+                "switched on for that session\nInstalled cores your games can use: %s" % (
+                    cfg or "not found", net, ", port " + port if port else "", ", ".join(cores) or "none found")}
 
-        bar = tk.Frame(win, bg=T.PAGE)
-        bar.pack(side="bottom", fill="x", padx=S6, pady=S6)
-        T.button(tk, bar, "Save", save, kind="primary", accent=self.sel.accent).pack(side="right")
-        T.button(tk, bar, "Cancel", win.destroy).pack(side="right", padx=(0, S2))
-        check()
+    def settings_save(self, d):
+        s = self.store.settings
+        s["retroarch"] = str(d.get("retroarch") or "").strip()
+        s["auto_overlay"] = bool(d.get("auto_overlay"))
+        s["moby_key"] = str(d.get("moby_key") or "").strip()
+        s["ra_msg"], s["ra_shot"], s["discord"] = bool(d.get("ra_msg")), bool(d.get("ra_shot")), bool(d.get("discord"))
+        s["update_check"] = bool(d.get("update_check"))
+        if d.get("layout") in LAYOUTS:
+            s["ra_layout"] = d["layout"]
+        s.pop("ra_window", None)
+        if self.overlay:
+            self.overlay.set_dock(self.screen_plan(self.overlay.p)[1])
+        s["covers"] = bool(d.get("covers"))
+        self.load_covers()
+        s["discord_app"] = str(d.get("discord_app") or "").strip()
+        self.presence.app_id = s["discord_app"] or discord.APP_ID
+        if not s["discord"]:
+            self.presence.set(None)
+        self.store.save()
+        if self.tab == "about":
+            self.load_moby()
 
     # ------------------------------------------------------------------ polling
     def net_loop(self):
@@ -1969,7 +1186,7 @@ class App:
             self.stop.wait(delay)
 
     def tell_ra(self, text):
-        """A RetroArch command without a reply (SHOW_MSG, SCREENSHOT), from the main thread."""
+        """A RetroArch command without a reply (SHOW_MSG, SCREENSHOT)."""
         if self._cmd is None:
             self._cmd = ra.RetroArch(self.host, self.port)
         return self._cmd.tell(text)
@@ -2019,13 +1236,13 @@ class App:
             self._unsynced = True
             for a in ach.observe(state, dt):
                 log.append([now, "Achievement: %s (+%d points)" % (a["title"], a["points"])])
-                self.root.after(500, self.sync)        # a new trophy goes to the server right away
+                self.later(0.5, self.sync)              # a new trophy goes to the server right away
                 if self.overlay and self.overlay_pid == pid:
                     self.overlay.toast(a, ach.count(), len(ach.items))
                 if self.store.settings.get("ra_msg", True):
                     self.tell_ra("SHOW_MSG Achievement unlocked: %s (+%d points)" % (a["title"], a["points"]))
                 if self.store.settings.get("ra_shot", False):       # after the pop-up has slid in
-                    self.root.after(1200, lambda: self.tell_ra("SCREENSHOT"))
+                    self.later(1.2, lambda: self.tell_ra("SCREENSHOT"))
                 if self.sel.id == pid:
                     self.say("Achievement unlocked: %s (+%d points)" % (a["title"], a["points"]))
             del log[:-LOG_KEEP]                         # in place: the overlay holds this very list
@@ -2044,9 +1261,6 @@ class App:
         if self.overlay and self.overlay_pid == pid:
             self.overlay.update(conn, state, err or "")
 
-    def mark_dirty(self):
-        self.dirty = True
-
     def tick(self):
         try:
             while True:
@@ -2062,35 +1276,51 @@ class App:
                 elif ev[0] == "update":
                     self.on_update(*ev[1:])
                 elif ev[0] == "cover":
-                    self.show_cover(ev[1])
+                    self._images = {k: v for k, v in self._images.items() if not k.split("/")[1:2] == [ev[1]]}
                 elif ev[0] == "updl":
                     self.on_download(*ev[1:])
         except queue.Empty:
             pass
+        now = time.time()
+        due = [t for t in self.timers if t[0] <= now]
+        if due:
+            self.timers = [t for t in self.timers if t[0] > now]
+            for _, fn in due:
+                try:
+                    fn()
+                except Exception as exc:
+                    sys.stderr.write("timer: %r\n" % (exc,))
         self.watch_saves()
         self.put_back_ra()
-        self.refresh()
+        self.push()
         if self.dirty and time.time() - self.last_save > 15:
             self.store.save()
             self.dirty, self.last_save = False, time.time()
         if self._unsynced and time.time() - self._last_sync > 300:
             self.sync()                              # at most every five minutes while playing
-        if not self.stop.is_set():
-            self.root.after(150, self.tick)
 
     def quit(self):
+        if self.stop.is_set():
+            return
         self.stop.set()
+        if self.overlay:
+            self.overlay.close()
         self.store.save()
         if self.account.signed_in and self._unsynced and not self._sync_busy:
             try:                                     # one last short try; the next start syncs anyway
                 self.account.call("POST", "/api/sync", {"state": snapshot(self.store.data)}, timeout=4)
             except Exception:
                 pass
-        self.root.destroy()
-
-    def run(self):
-        self.root.mainloop()
+        if self.shell is not None:
+            self.shell.close_all()
 
 
 def main():
-    App().run()
+    try:
+        import webview  # noqa: F401  (pywebview draws the windows)
+    except ImportError:
+        sys.exit("Retro Companion needs pywebview:  python -m pip install -r requirements.txt")
+    from .webui import Shell
+    shell = Shell()
+    app = App(shell=shell)
+    shell.run(app)

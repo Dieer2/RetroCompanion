@@ -22,14 +22,14 @@ TITLES = ((1, "Squire"), (2, "Wanderer"), (3, "Adventurer"), (4, "Knight"), (5, 
           (7, "Hero"), (10, "Legend"))
 
 SHOP = [
-    dict(id="warm", kind="theme", title="Warm", price=0, level=1,
-         text="The standard look: warm paper tones on a dark desk"),
+    dict(id="warm", kind="theme", title="Slate", price=0, level=1,
+         text="The standard look: cool slate, the game's pictures carry the colour"),
     dict(id="graphite", kind="theme", title="Graphite", price=150, level=1,
-         text="Colour theme: neutral greys, nothing warm about it"),
+         text="Colour theme: neutral greys, no tint at all"),
     dict(id="ink", kind="theme", title="Ink", price=150, level=2,
-         text="Colour theme: cool blue-black, like a night sky"),
+         text="Colour theme: deep blue-black, like a night sky"),
     dict(id="paper", kind="theme", title="Paper", price=300, level=3,
-         text="Colour theme: light, dark ink on warm paper"),
+         text="Colour theme: light, dark ink on paper"),
     dict(id="tracker", kind="module", title="Trophy tracker", price=200, level=2,
          text="Overlay module: the three achievements you are closest to, with live progress"),
     # the sound of an earned achievement (companion/sound.py)
@@ -55,11 +55,31 @@ SHOP = [
     dict(id="gold", kind="frame", title="Gold frame", price=300, level=5, text="A gold edge around your picture"),
     dict(id="platinum", kind="frame", title="Platinum frame", price=500, level=7,
          text="A platinum edge around your picture"),
+    # behind the head of the profile page. Games add their own (GamePlugin.backgrounds), drawn from the ROM
+    dict(id="nobg", kind="background", title="No background", price=0, level=1, text="The plain page"),
+    dict(id="stars", kind="background", title="Night sky", price=100, level=1,
+         text="Stars over a dark blue sky, drawn by the program"),
+    dict(id="dawn", kind="background", title="Dawn", price=150, level=2,
+         text="First light over a dark ridge, drawn by the program"),
 ]
 # kinds where exactly one item is in use at a time, with the free item that is the default
-ONE_OF = {"theme": "warm", "chime": "trophy", "popup": "card", "frame": "plain"}
+ONE_OF = {"theme": "warm", "chime": "trophy", "popup": "card", "frame": "plain", "background": "nobg"}
 KINDS = (("theme", "Colour themes"), ("module", "Overlay modules"), ("chime", "Achievement chimes"),
-         ("popup", "Achievement pop-ups"), ("frame", "Picture frames"))
+         ("popup", "Achievement pop-ups"), ("frame", "Picture frames"), ("background", "Profile backgrounds"))
+
+
+def game_items(plugin):
+    """The shop items a game adds: its backgrounds, as items of SHOP's shape with id 'bg:<game>:<id>'."""
+    out = []
+    try:
+        offers = plugin.backgrounds() or ()
+    except Exception:
+        offers = ()
+    for b in offers:
+        out.append(dict(id="bg:%s:%s" % (plugin.id, b["id"]), kind="background", title=b["title"],
+                        price=int(b.get("price", 200)), level=int(b.get("level", 1)), game=plugin.id,
+                        text="%s · %s" % (plugin.title, b.get("text", ""))))
+    return out
 
 
 # Milestones across all games. Each: id, title, text, which figure of milestone_figures() it looks at, how much
@@ -109,8 +129,16 @@ class Profile:
         self.d.pop("spent", None)               # older stores kept this; it is derived now
         self.d.setdefault("owned", [])
         self.d.setdefault("use", {})
+        self.d.setdefault("paid", {})           # id -> price paid, for items of a game that is no longer here
         self.ach = achievements
         self._save = save
+        self.extra = []                         # the items the games add (game_items)
+
+    def items(self):
+        return SHOP + self.extra
+
+    def item(self, item_id):
+        return next((i for i in self.items() if i["id"] == item_id), None)
 
     # -- trophies and points -------------------------------------------------------
     def platinum(self, gid):
@@ -132,7 +160,8 @@ class Profile:
 
     def spent(self):
         """What the owned items cost. Derived, so two computers can never disagree about it."""
-        return sum(i["price"] for i in SHOP if i["id"] in self.d["owned"])
+        known = {i["id"]: i["price"] for i in self.items()}
+        return sum(known[i] if i in known else int(self.d["paid"].get(i, 0)) for i in set(self.d["owned"]))
 
     def showcase(self):
         """The trophies the player put at the top of the profile: [(game id, achievement)], only earned ones."""
@@ -178,8 +207,8 @@ class Profile:
 
     # -- shop ------------------------------------------------------------------------
     def owns(self, item_id):
-        item = next(i for i in SHOP if i["id"] == item_id)
-        return item["price"] == 0 or item_id in self.d["owned"]
+        item = self.item(item_id)
+        return item_id in self.d["owned"] or bool(item and item["price"] == 0)
 
     def in_use(self, item):
         if item["kind"] in ONE_OF:
@@ -189,14 +218,14 @@ class Profile:
     def choice(self, kind):
         """The item in use of a kind where one is chosen (theme, chime, popup, frame)."""
         t = self.d["use"].get(kind, ONE_OF[kind])
-        return t if any(i["id"] == t and i["kind"] == kind for i in SHOP) and self.owns(t) else ONE_OF[kind]
+        return t if any(i["id"] == t and i["kind"] == kind for i in self.items()) and self.owns(t) else ONE_OF[kind]
 
     def theme(self):
         return self.choice("theme")
 
     def modules(self):
         """Extra overlay modules that are owned and switched on."""
-        return {i["id"] for i in SHOP if i["kind"] == "module" and self.owns(i["id"]) and self.d["use"].get(i["id"])}
+        return {i["id"] for i in self.items() if i["kind"] == "module" and self.owns(i["id"]) and self.d["use"].get(i["id"])}
 
     def why_not(self, item):
         """'' if the item can be bought now, else the reason."""
@@ -212,6 +241,7 @@ class Profile:
         if self.why_not(item):
             return False
         self.d["owned"].append(item["id"])
+        self.d["paid"][item["id"]] = item["price"]
         self.use(item, True)
         return True
 

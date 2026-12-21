@@ -1,0 +1,97 @@
+/* The overlay: modules in one column (free on the screen) or in one or two columns of the strip
+   beside the game (docked). Small type, quiet cards, the game's accent only on the current step. */
+html, body { background: var(--deep); }
+body { font-size: var(--fs, 14px); line-height: 1.4; }
+#wrap { display: flex; flex-direction: column; }
+body.dock #wrap { height: 100vh; }
+
+#bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; height: 36px; flex: none; }
+#bar .t { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.free #bar { cursor: move; }
+#bar .ib { width: 26px; height: 26px; }
+
+#mods { display: flex; flex-direction: column; gap: 6px; padding: 0 6px 6px; }
+body.dock #mods { flex: 1; min-height: 0; flex-direction: row; align-items: stretch; }
+.col { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+body.dock .col { min-height: 0; }
+
+.mod { background: var(--card); border-radius: 8px; overflow: hidden; flex: none; display: flex; flex-direction: column; }
+.mod.list { min-height: 0; }
+body.dock .mod.list:not(.collapsed):not(.compact) { flex: 1 1 0; min-height: 96px; }
+/* A docked column is as tall as the screen: long text modules give up room and scroll, so the ones
+   under them (the battle above all) always stay on screen. The battle and map never shrink. */
+body.dock .mod:not(.list):not(.collapsed):not(.compact) { flex: 0 1 auto; min-height: 72px; }
+body.dock .mod:not(.list) .mb { flex: 0 1 auto; }
+body.dock .mod.battle, body.dock .mod.map { flex-shrink: 0 !important; min-height: auto !important; }
+.mh { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; min-height: 32px; flex: none; }
+.mh .dot { margin-right: 8px; }
+.mh .t { flex: 1; min-width: 0; font-size: 0.86em; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mh .ib { width: 24px; height: 24px; color: var(--muted); }
+.mh .ib:hover { color: var(--text); }
+.mh .ib svg { width: 14px; height: 14px; }
+.mb { padding: 2px 12px 12px; overflow-y: auto; min-height: 0; }
+.mod.list .mb { max-height: var(--list-h, 260px); }
+body.dock .mod.list .mb { max-height: none; flex: 1; }
+.mod.collapsed .mb { display: none; }
+
+/* text rows */
+.r { overflow-wrap: anywhere; }
+.r.meta { color: var(--muted); font-size: 0.86em; }
+.r.body { color: var(--text2); }
+.r.strong { color: var(--text); font-weight: 500; }
+.r.title { color: var(--text); font-weight: 500; font-size: 1.15em; line-height: 1.25; }
+.r.mono { font-family: "Roboto Mono", Consolas, monospace; font-size: 0.86em; color: var(--text); }
+.r.warn { color: var(--neg); }
+.r.link { color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; cursor: pointer; font-size: 0.86em; }
+.mod.guide .r.title { color: var(--accent-text); }
+.rbar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.rbar > i { display: block; height: 100%; background: var(--text2); }
+.gauge .rbar { height: 3px; margin-top: 3px; }
+.irow { display: grid; grid-template-columns: 20px 1fr; align-items: start; }
+.irow svg { margin-top: 2px; }
+canvas.map { display: block; image-rendering: pixelated; border-radius: 4px; max-width: 100%; }
+.tipn { border-bottom: 1px dotted var(--muted); cursor: help; }
+
+/* compact form: one strip */
+.strip { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; min-height: 32px; }
+.strip > svg { color: var(--muted); }
+.strip .t { flex: 1; min-width: 0; font-size: 0.9em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip .ib { width: 24px; height: 24px; }
+.strip .ib svg { width: 14px; height: 14px; }
+.mod.compact .sb { padding: 0 10px 8px; }
+.mod.compact .sb:empty { display: none; }
+
+#grip { position: fixed; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+body.dock #grip { display: none; }
+
+#tip { position: fixed; z-index: 5; max-width: 300px; background: var(--raised); color: var(--text); border-radius: 6px; padding: 8px 10px;
+  font-size: 13px; line-height: 1.45; box-shadow: var(--shadow); pointer-events: none; }
+#tip b { font-weight: 500; display: block; margin-bottom: 2px; }
+#tip div { color: var(--text2); }
+
+#menu { position: fixed; z-index: 6; background: var(--raised); border-radius: 8px; padding: 4px; box-shadow: var(--shadow); min-width: 220px; font-size: 13px; }
+#menu .mi { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 5px; cursor: pointer; color: var(--text2); }
+#menu .mi:hover { background: var(--hover); color: var(--text); }
+#menu .mi .ck { width: 16px; color: var(--text); }
+#menu hr { border: 0; border-top: 1px solid var(--line2); margin: 4px 6px; }
+
+/* the achievement pop-up */
+#pop { position: fixed; left: 8px; right: 8px; top: 8px; z-index: 4; cursor: pointer; animation: slide 220ms cubic-bezier(.2, .8, .2, 1); }
+body.popup { background: transparent; }
+body.popup #wrap, body.popup #grip { display: none; }
+body.popup #pop { inset: 0; }
+@keyframes slide { from { transform: translateY(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.pc { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; background: var(--raised); border-radius: 10px;
+  padding: 14px 16px; box-shadow: var(--shadow); height: 100%; }
+.pc .b { width: 44px; height: 44px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--g) 20%, var(--card)); color: var(--g); }
+.pc .b svg { width: 24px; height: 24px; }
+.pc .k { font-size: 12px; color: var(--muted); }
+.pc .t { font-weight: 500; font-size: 15px; }
+.pc .x { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc .p { font-size: 15px; font-weight: 500; color: var(--g); }
+.pc.banner { grid-template-columns: 24px 1fr auto; padding: 10px 14px; }
+.pc.banner .b { width: 24px; height: 24px; background: none; }
+.pc.banner .x, .pc.banner .k { display: none; }
+.pc.edge { box-shadow: inset 0 0 0 2px var(--g), var(--shadow); }
+.pc.edge .b { background: var(--g); color: var(--card); }

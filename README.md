@@ -16,10 +16,11 @@ and battle details are off.
 
 ## Start
 
+    python -m pip install -r requirements.txt
     python run.py
 
-Needs Python 3.8+ with tkinter (the python.org Windows installer includes it). To get a
-single `RetroCompanion.exe`, run `build_exe.bat` on Windows.
+Needs Python 3.8+ and pywebview, which draws the windows with Microsoft Edge WebView2 (part of
+Windows 10 and 11). To get a single `RetroCompanion.exe`, run `build_exe.bat` on Windows.
 
 ## RetroArch setup
 

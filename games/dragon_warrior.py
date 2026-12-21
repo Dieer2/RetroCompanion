@@ -24,12 +24,82 @@ from companion.plugin import GamePlugin
 # since the table addresses are only known for that release.
 DATA_DIR = os.environ.get("RC_DATA_DIR") or os.path.join(os.path.expanduser("~"), "RetroCompanion", "data")
 DATA_FILE = os.path.join(DATA_DIR, "dragon_warrior.json")
+FACES_FILE = os.path.join(DATA_DIR, "dragon_warrior_faces.json")
+
+# Profile pictures: the game's people as it draws them walking, facing the player. Each is an entry of
+# the character sprite table (CharSpriteTbl, bank 0, nmikstas disassembly): four sprites of two bytes
+# (tile number, attribute), top left, top right, bottom left, bottom right. The tiles are in the sprite
+# half of the second graphics bank (CHR 0x2000), the colours in the walking sprite palette (RegSPPal,
+# $9A8B: four palettes of three NES colours). Only the addresses are here; the bytes come from the
+# player's ROM when it is chosen, into FACES_FILE. need: the achievement that opens the picture.
+FACE_TABLE, FACE_PAL, FACE_CHR = 0x9334, 0x9A8B, 0x2000
+FACES = (
+    ("hero", "The hero", 0x95E4, None),
+    ("hero0", "The hero, setting out", 0x95B4, None),
+    ("lorik", "King Lorik", 0x9574, None),
+    ("guard", "Guard", 0x9554, None),
+    ("wizard", "Wizard", 0x9584, None),
+    ("villager", "Villager", 0x9534, None),
+    ("woman", "Villager", 0x9594, None),
+    ("fighter", "Fighter", 0x9544, None),
+    ("merchant", "Shopkeeper", 0x9564, None),
+    ("carry", "The hero and Gwaelin", 0x95F4, "princess"),
+    ("gwaelin", "Princess Gwaelin", 0x9604, "return"),
+    ("dragonlord", "The Dragonlord", 0x9614, "dlord"),
+)
+# The monsters as the battle draws them (LoadEnemyGFX, bank 3 $E461): EnSpritesPtrTbl (bank 1 $99E4) points
+# each enemy to a zero-ended list of 3-byte sprites, TTTTTTTT VHYYYYYY XXXXXXPP (tile; flips and Y; X and
+# palette); an entry without its top bit is drawn mirrored. The 12 palette bytes per enemy are EnSPPals
+# (bank 0 $9AAF), the tiles the sprite half of CHR bank 3. 38 is the Dragonlord's first form; his true form
+# is drawn on the background and is not here. A monster's picture opens once it has been defeated.
+EN_SPRITES, EN_PALS, EN_CHR, EN_BG = 0x99E4, 0x9AAF, 0x3000, "#a4e4fc"
 FINGERPRINT = "d03621c52bc56fc88ab0e0b70a220a5b8dedc7149bd8c49c26d1bedce164c12e"
 DATA = None          # the tables, once loaded
 
 
 def _canonical(d):
     return json.dumps(d, sort_keys=True, separators=(",", ":"))
+
+
+def extract_faces(rom):
+    """{id: dict(rows, palette)} of the FACES, drawn from a ROM (64K PRG + 16K CHR, header or not)."""
+    from .nes import metasprite, sprites, split
+    prg, chr_data = split(rom, 0x10000)
+    at = lambda cpu: cpu - 0x8000                   # bank 0 sits at $8000
+    pal = [list(prg[at(FACE_PAL) + 3 * i:at(FACE_PAL) + 3 * i + 3]) for i in range(4)]
+    if any(c > 0x3F for p in pal for c in p):
+        raise ValueError("no sprite palette where it should be")
+    out = {}
+    for fid, _, addr, _ in FACES:
+        b = prg[at(addr):at(addr) + 8]
+        if (addr - FACE_TABLE) % 8 or len(b) < 8:
+            raise ValueError("no sprite entry at $%04X" % addr)
+        out[fid] = metasprite(chr_data, FACE_CHR // 16, [(b[i], b[i + 1]) for i in (0, 2, 4, 6)], pal, bg="#000000")
+    b1 = lambda cpu: 0x4000 + cpu - 0x8000          # bank 1
+    for n in range(39):
+        w = prg[b1(EN_SPRITES) + 2 * n] | prg[b1(EN_SPRITES) + 2 * n + 1] << 8
+        mirror, i = not w & 0x8000, b1(w | 0x8000)
+        epal = prg[at(EN_PALS) + 12 * n:at(EN_PALS) + 12 * n + 12]
+        parts = []
+        while prg[i] and len(parts) < 64:
+            t, yv, xp = prg[i], prg[i + 1], prg[i + 2]
+            x, attr = (xp >> 2) - 0x1C, (yv & 0xC0) | (xp & 3)
+            if mirror:
+                x, attr = -x - 8, attr ^ 0x40
+            parts.append((t, x, yv & 0x3F, attr))
+            i += 3
+        pic = sprites(chr_data, EN_CHR // 16, parts, [list(epal[k:k + 3]) for k in (0, 3, 6, 9)], bg=EN_BG)
+        if pic:
+            out["en%d" % n] = pic
+    return out
+
+
+def load_faces():
+    try:
+        with open(FACES_FILE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None
 
 
 def extract(rom):
@@ -1305,7 +1375,65 @@ class DragonWarrior(GamePlugin):
         DATA = d
         self.world = World(d)
         self._route = (None, None)
+        self.save_faces(path)
         return ""
+
+    def save_faces(self, path):
+        """The profile pictures from the same ROM. Missing pictures never stop the rest."""
+        try:
+            with open(path, "rb") as fh:
+                faces = extract_faces(fh.read(0x20000))
+            with open(FACES_FILE + ".tmp", "w", encoding="utf-8") as fh:
+                json.dump(faces, fh, separators=(",", ":"))
+            os.replace(FACES_FILE + ".tmp", FACES_FILE)
+            self._faces = faces
+        except (OSError, ValueError, IndexError):
+            pass
+
+    def wants_rom(self):
+        return bool(self.data_status()) or "en0" not in (load_faces() or {})
+
+    def avatars(self, memo=None):
+        kills = (memo or {}).get("kills", {})
+        out = [{"id": fid, "name": name, "need": need, "group": "People"} for fid, name, _, need in FACES]
+        for n in range(39):
+            if n == 38:                                 # gives no XP, so no kill is counted: his achievement
+                out.append({"id": "en38", "name": ENEMIES[n], "need": "dlord", "group": "Monsters"})
+            else:
+                out.append({"id": "en%d" % n, "name": ENEMIES[n], "group": "Monsters",
+                            "open": kills.get(str(n), 0) > 0, "how": "Defeat a " + ENEMIES[n]})
+        return out
+
+    def backgrounds(self):
+        return [dict(id="alefgard", title="Alefgard", price=250, level=2,
+                     text="the whole world map, in the colours of the overlay's map"),
+                dict(id="tantegel", title="Tantegel Castle", price=150, level=1, text="the castle where it starts"),
+                dict(id="charlock", title="Charlock Castle", price=200, level=2, text="the Dragonlord's castle"),
+                dict(id="parade", title="Monster parade", price=400, level=3,
+                     text="all 39 monsters of the game in rows, as the battles draw them")]
+
+    def background(self, bid):
+        if self.world is None:
+            return None
+        W = self.world
+        if bid == "alefgard":
+            return dict(rows=W.rows[1], palette=COL_WORLD)
+        if bid in ("tantegel", "charlock"):
+            m = 0x04 if bid == "tantegel" else 0x02
+            return dict(rows=W.rows[m], palette=COL_DUN if W.dun[m] else COL_TOWN)
+        if bid == "parade":
+            from .nes import sheet
+            pics = [self.avatar("en%d" % n) for n in range(39)]
+            pics = [{"rows": [r[2:-2] for r in p["rows"][2:-2]], "palette": p["palette"]} for p in pics if p]
+            return sheet(pics, 13, 68, EN_BG) if pics else None
+        return None
+
+    def avatar(self, pid):
+        if self.world is None:
+            return None
+        if getattr(self, "_faces", None) is None:
+            self._faces = load_faces() or {}
+        return self._faces.get(pid)
 
     def parse(self, blocks):
         g = Game(blocks[0], blocks[1] if len(blocks) > 1 else None)

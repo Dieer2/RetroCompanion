@@ -57,3 +57,41 @@ def fetch(plugin, exe=""):
             fh.write(png.write(pic))
         os.replace(out + ".tmp", out)
     return out
+
+
+# the library's backdrop and gallery: the title screen and a picture of play, from the same collection.
+# They are kept as they come (the window shows any PNG), one file each.
+ART = {"title": "Named_Titles", "snap": "Named_Snaps"}
+
+
+def art_path(gid, kind):
+    p = os.path.join(DIR, "%s-%s.png" % (gid, kind))
+    return p if os.path.isfile(p) else ""
+
+
+def fetch_art(plugin, kind, exe=""):
+    """Get a game's title screen (kind "title") or picture of play ("snap") and keep it. Returns its path;
+    raises OSError or ValueError. Blocks: call it on a worker thread."""
+    if not plugin.cover:
+        raise ValueError("no picture is known for this game")
+    system, name = plugin.cover
+    src = ""
+    if exe:
+        src = os.path.join(ra._folder(exe, "thumbnails_directory", "thumbnails"), system, ART[kind], name + ".png")
+    if src and os.path.isfile(src):
+        with open(src, "rb") as fh:
+            data = fh.read(MAX_BYTES)
+    else:
+        url = BASE.replace("Named_Boxarts", ART[kind]) % (urllib.parse.quote(system.replace(" ", "_")),
+                                                         urllib.parse.quote(name))
+        req = urllib.request.Request(url, headers={"User-Agent": "RetroCompanion"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = r.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES or data[:8] != png.MAGIC:
+        raise ValueError("not a picture this program keeps")
+    os.makedirs(DIR, exist_ok=True)
+    out = os.path.join(DIR, "%s-%s.png" % (plugin.id, kind))
+    with open(out + ".tmp", "wb") as fh:
+        fh.write(data)
+    os.replace(out + ".tmp", out)
+    return out
