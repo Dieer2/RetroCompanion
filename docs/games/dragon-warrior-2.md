@@ -14,7 +14,8 @@ Dragon Warrior II came out for the NES in 1990. Three cousins descended from Erd
 - In a fight: who could fall this turn, the worst the enemies can do together, what each of them does and which spells work on it
 - What every weapon, armor, item and spell does and who can use it, when you point at its name
 - What each shop sells, what the inn and the House of Healing cost you now, and the odds of the lottery
-- The full map of the world, with every town, shrine, cave and tower. Every place tells whether you are done there
+- The full map of the world, with every town, shrine, cave and tower, drawn with the game's own ground and walls. Every place tells whether you are done there
+- Twelve tables to look things up in: who can wear what, the best gear in each town, items, spells, monsters and where they attack, bosses, shops, chests, levels and the game's own rules
 
 ## Guides
 

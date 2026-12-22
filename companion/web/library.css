@@ -271,3 +271,29 @@ table.board .s { font-size: 12px; color: var(--muted); }
 .f-in .bar { margin-bottom: 12px; }
 .f-foot { margin-top: auto; display: flex; align-items: center; gap: 4px; }
 .f-foot span { flex: 1; font-size: 12px; line-height: 1.4; color: var(--muted); min-width: 0; }
+
+/* the tables of the Guides tab */
+.g-body.full .rail { display: none; }
+.gd-pick { margin: 0 -12px 20px; }
+.gd-head { display: flex; gap: 32px; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
+.gd-head h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
+.gd-head p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text2); max-width: 640px; }
+.gd-head .input { width: 200px; flex: none; }
+.gd-who { margin: 0 -12px 8px; }
+table.guide { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.45; user-select: text; }
+table.guide th { position: sticky; top: 0; z-index: 1; background: var(--page); text-align: left; font-weight: 400; font-size: 12px; color: var(--muted); padding: 10px 12px 8px 0; border-bottom: 1px solid var(--line); cursor: pointer; vertical-align: bottom; }
+table.guide th:hover, table.guide th[aria-sort="ascending"], table.guide th[aria-sort="descending"] { color: var(--text); }
+table.guide th[aria-sort="descending"]::after { content: " ▾"; }
+table.guide th[aria-sort="ascending"]::after { content: " ▴"; }
+table.guide td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text2); }
+table.guide td:first-child { color: var(--text); font-weight: 500; }
+table.guide .num, table.guide .yes { white-space: nowrap; }
+table.guide th.num, table.guide td.num { text-align: right; padding-right: 24px; color: var(--text2); }
+table.guide th.num { color: var(--muted); font-family: inherit; }
+table.guide th.yes, table.guide td.yes { text-align: center; width: 96px; }
+table.guide td.yes svg { color: var(--pos); }
+table.guide .hi { color: var(--hi); }
+table.guide tr.has td { border-bottom: 0; padding-bottom: 2px; }
+table.guide tr.gd-n td { font-weight: 400; font-size: 13px; color: var(--muted); padding: 0 24px 10px 0; }
+table.guide tr.gd-n p { margin: 0; max-width: 880px; }
+table.guide tr.gd-grp td { padding: 28px 0 8px; font-size: 13px; font-weight: 500; color: var(--hi); }

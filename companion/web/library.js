@@ -128,13 +128,15 @@ function drawGame() {
       <div class="stat"><div class="k">Last save</div><div class="v">${esc(d.s)}</div><div class="n">${d.sn.map(esc).join("<br>")}</div></div>
     </div>`);
   part($("#g-msg"), {m: P.message, e: P.error}, d => d.m ? `<div class="msg ${d.e ? "err" : ""}"><span class="dot ${d.e ? "neg" : "pos"}"></span>${esc(d.m)}</div>` : "");
-  const has = {walk: P.steps.length > 0, ach: P.ach[1] > 0, about: P.kind === "retroarch"};
+  const has = {walk: P.steps.length > 0, guides: !!P.guides, ach: P.ach[1] > 0, about: P.kind === "retroarch"};
   if (!has[tab]) tab = ["walk", "ach", "about"].find(k => has[k]) || tab;
-  part($("#g-tabs"), {has, tab, n: P.steps.length, a: P.ach}, d => [["walk", "Walkthrough", d.n + " steps"],
+  part($("#g-tabs"), {has, tab, n: P.steps.length, a: P.ach}, d => [["walk", "Walkthrough", d.n + " steps"], ["guides", "Guides", ""],
     ["ach", "Achievements", d.a[0] + " / " + d.a[1]], ["about", "About", ""]].filter(([k]) => d.has[k]).map(([k, t, s]) =>
     `<div class="tab ${d.tab === k ? "on" : ""}" data-tab="${k}">${t}${s ? `<small>${esc(s)}</small>` : ""}</div>`).join(""));
+  $(".g-body").classList.toggle("full", tab === "guides" && has.guides);      // the tables take the whole width
   if (!has[tab]) part($("#g-tab"), {k: "none"}, () => `<p class="text2" style="max-width:620px">This game has no walkthrough or achievements here. Play starts it, and its play time is counted while it runs.</p>`);
   else if (tab === "walk") part($("#g-tab"), {k: "walk", s: P.steps, open: [...opened]}, drawSteps);
+  else if (tab === "guides") drawGuides(P.id);
   else if (tab === "ach") part($("#g-tab"), {k: "ach", a: P.achs, n: P.ach, pts: P.points, pin: P.pin}, drawAchs);
   else part($("#g-tab"), {k: "about", a: P.about, note: P.moby_note, tp: P.titlepic, snap: P.snap}, drawAbout);
   part($("#g-rail"), {id: P.id, free: P.free, seen: P.seen, note: P.note, blurb: P.blurb, steps: P.steps.length, kind: P.kind, armed: resetArmed > Date.now()}, d => `
@@ -160,6 +162,57 @@ function drawSteps(d) {
           ${open && s.lines.length ? `<div class="lines">${s.lines.map(l => `<p>${esc(l)}</p>`).join("")}</div>` : ""}</div>
       </div>`;
   }).join("");
+}
+
+// The Guides tab: tables a plugin builds (companion/plugin.py, guides()), asked for each time the tab is opened.
+let GD = null;                 // {id, guides, note} of the game shown, or {id} while they are on their way
+const guideSel = {};          // game -> id of the table shown
+let guideFind = "", guidePick = 0, guideSort = null;       // words to look for, column of "for whom", [column, downwards]
+
+async function loadGuides(id) {
+  GD = {id};
+  const d = await api().guides(id);
+  if (GD.id !== id) return;
+  GD = d; guideFind = ""; guidePick = 0; guideSort = null;
+  if (view === "game" && tab === "guides") { delete parts["g-tab"]; drawGame(); }
+}
+function guide() { return GD && GD.guides && (GD.guides.find(x => x.id === guideSel[GD.id]) || GD.guides[0]); }
+
+function drawGuides(id) {
+  if (!GD || GD.id !== id) loadGuides(id);
+  const q = guide();
+  part($("#g-tab"), {k: "guides", id, q: q && q.id, load: !q}, () => !q ? `<p class="muted">Putting the tables together</p>` : `
+    <div class="gd-pick chips">${GD.guides.map(x => `<button class="chip-b ${x === q ? "on" : ""}" data-guide="${esc(x.id)}">${esc(x.title)}</button>`).join("")}</div>
+    ${GD.note ? `<div class="msg"><span class="dot"></span>${esc(GD.note)}</div>` : ""}
+    <div class="gd-head"><div><h2>${esc(q.title)}</h2><p>${esc(q.text || "")}</p></div>
+      <input class="input" id="gd-find" placeholder="Find in this table" value="${esc(guideFind)}"></div>
+    <div id="gd-for"></div><div id="gd-table"></div>`);
+  if (q && !$("#gd-table").childNodes.length) drawTable();
+}
+
+function drawTable() {
+  const q = guide(), words = guideFind.toLowerCase().split(/\s+/).filter(Boolean), el = $("#gd-table");
+  if (!q || !el) return;
+  $("#gd-for").innerHTML = !(q.pick || []).length ? "" : `<div class="chips gd-who"><button class="chip-b ${guidePick ? "" : "on"}" data-who="0">Everybody</button>${
+    q.pick.map(k => `<button class="chip-b ${guidePick === k ? "on" : ""}" data-who="${k}">${esc(q.cols[k][0])}</button>`).join("")}</div>`;
+  let rows = q.rows.filter(r => (!guidePick || r.c[guidePick]) &&
+    (!words.length || (t => words.every(w => t.includes(w)))([r.g, ...r.c.filter(c => typeof c !== "boolean" && c !== null), ...r.n].join(" ").toLowerCase())));
+  if (guideSort) {
+    const [k, down] = guideSort, num = q.cols[k][1] === "num";
+    const v = r => num ? (r.c[k] === null ? -Infinity : r.c[k]) : q.cols[k][1] === "yes" ? (r.c[k] ? 0 : 1) : String(r.c[k]);
+    rows = [...rows].sort((a, b) => (x => down ? -x : x)(num || q.cols[k][1] === "yes" ? v(a) - v(b) || 0 : v(a).localeCompare(v(b))));
+  }
+  const cell = (c, [, kind]) => kind === "yes" ? `<td class="yes">${c === true ? icon("check") : c ? `<span class="hi">${esc(c)}</span>` : ""}</td>`
+    : kind === "num" ? `<td class="num">${c === null ? "" : c.toLocaleString("en")}</td>` : `<td>${esc(c === null ? "" : c)}</td>`;
+  let last = "";
+  el.innerHTML = !rows.length ? `<p class="muted">Nothing in this table fits</p>` : `<table class="guide"><thead><tr>${q.cols.map(([t, kind], k) =>
+    `<th class="${kind}" data-sort="${k}" aria-sort="${guideSort && guideSort[0] === k ? guideSort[1] ? "descending" : "ascending" : "none"}">${esc(t)}</th>`).join("")}</tr></thead><tbody>${
+    rows.map(r => {
+      const head = !guideSort && r.g !== last ? `<tr class="gd-grp"><td colspan="${q.cols.length}">${esc(r.g)}</td></tr>` : "";
+      last = r.g;
+      return `${head}<tr class="${r.n.length ? "has" : ""}">${r.c.map((c, i) => cell(c, q.cols[i])).join("")}</tr>${
+        r.n.length ? `<tr class="gd-n"><td colspan="${q.cols.length}">${r.n.map(n => `<p>${esc(n)}</p>`).join("")}</td></tr>` : ""}`;
+    }).join("")}</tbody></table>`;
 }
 
 function drawAchs(d) {
@@ -566,7 +619,7 @@ async function openShare() {
 
 // ---------------------------------------------------------------- clicks
 document.addEventListener("click", async ev => {
-  const t = ev.target.closest("[data-free],[data-group],[data-pick],[data-game],[data-view],[data-act],[data-tab],[data-tick],[data-open],[data-pin],[data-shop],[data-chime],[data-form],[data-av],[data-vote],[data-open-url],#me");
+  const t = ev.target.closest("[data-free],[data-group],[data-pick],[data-game],[data-view],[data-act],[data-tab],[data-tick],[data-open],[data-pin],[data-shop],[data-chime],[data-form],[data-av],[data-vote],[data-open-url],[data-guide],[data-who],[data-sort],#me");
   if (!t) { if (ev.target.id === "scrim") closeDialog(); return; }
   const d = t.dataset;
   if (t.id === "me") return openView("profile");
@@ -575,7 +628,14 @@ document.addEventListener("click", async ev => {
   if ("group" in d) { freeGroup = d.group; return drawFree(); }
   if (d.pick) return pickFile(d.pick, d.what);
   if (d.view) { addId = null; freeFind = ""; return openView(d.view); }
-  if (d.tab) { tab = d.tab; api().tab(tab); drawGame(); return; }
+  if (d.guide) { guideSel[GD.id] = d.guide; guideFind = ""; guidePick = 0; guideSort = null; return drawGuides(GD.id); }
+  if (d.who) { guidePick = +d.who; return drawTable(); }
+  if (d.sort) {                                    // first click: figures from the highest, words from A; then turned; then as it was
+    const k = +d.sort, first = guide().cols[k][1] === "num", on = guideSort && guideSort[0] === k;
+    guideSort = !on ? [k, first] : guideSort[1] === first ? [k, !first] : null;
+    return drawTable();
+  }
+  if (d.tab) { if (d.tab === "guides") GD = null; tab = d.tab; api().tab(tab); drawGame(); return; }
   if (d.tick) { ev.stopPropagation(); return api().toggle_step(+d.tick); }
   if (d.open) { const i = +d.open; opened.has(i) ? opened.delete(i) : opened.add(i); return drawGame(); }
   if (d.pin) return api().toggle_show(d.pin);
@@ -655,6 +715,8 @@ document.addEventListener("keydown", ev => {
   if (ev.key === "Enter" && form && ev.target.matches("#dlg input")) sendForm();
   if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches("[role=button]")) { ev.preventDefault(); ev.target.click(); }
 });
+
+document.addEventListener("input", ev => { if (ev.target.id === "gd-find") { guideFind = ev.target.value; drawTable(); } });
 
 // ---------------------------------------------------------------- from Python
 window.RC = {

@@ -5,12 +5,13 @@
     steps.py         the walkthrough and the notes by place                 world.py   maps, routes, what the maps draw
     battle.py        the battle module                                      tips.py    things, spells, shops, levels
     achievements.py  the achievements and what memory forgets               pictures.py  the monsters as profile pictures
+    guides.py        the tables of the library's Guides page
 
 This file only joins them into what companion/plugin.py asks for. No table of the game is in the source: without the
 player's ROM the walkthrough still runs, with no map, routes, prices or monster figures."""
 from companion.plugin import GamePlugin
 
-from .dw2 import achievements, battle, data, pictures, state, steps, tips
+from .dw2 import achievements, battle, data, guides, pictures, state, steps, tips
 from .dw2.world import (ATLAS_FILTERS, COL_WORLD, ITEM_NAMES, MAPS, PLACE_OF, PLACES, WORLD, World, loot_name)
 
 ATLAS_LEGEND = [("now", "The current step is here"), ("todo", "Still something to do"),
@@ -64,6 +65,7 @@ class DragonWarrior2(GamePlugin):
     def _use(self, d):
         self.d, self.world = d, World(d) if d else None
         if d:
+            self.world.coast, self.world.squares = self._pictures().get("_coast"), self._pictures().get("_map_tiles", {})
             ITEM_NAMES.update((it["id"], it["name"]) for it in d["items"]["items"])
 
     # -- the game's tables, from the player's own copy ----------------------------
@@ -76,8 +78,8 @@ class DragonWarrior2(GamePlugin):
     def prepare(self, path):
         d, why = data.read_rom(path)
         if d:
-            self._use(d)
             self._faces = pictures.save(path)
+            self._use(d)
         return why
 
     def wants_rom(self):
@@ -182,12 +184,19 @@ class DragonWarrior2(GamePlugin):
         return out
 
     def avatar(self, pid):
-        if self.world is None:
-            return None
+        pic = self._pictures().get(pid) if self.world is not None and not pid.startswith("_") else None
+        return pic if isinstance(pic, dict) else None
+
+    def _pictures(self):
         if self._faces is None:
             self._faces = pictures.load() or {}
-        pic = self._faces.get(pid)
-        return pic if isinstance(pic, dict) else None
+        return self._faces
+
+    def guides(self, g=None, memo=None):
+        return guides.guides(self.d, self.world, g, memo)
+
+    def tiles(self, key):
+        return self._pictures().get("_tiles", {}).get(key)
 
     def backgrounds(self):
         return [dict(id="world", title="The world of Dragon Warrior II", price=250, level=2,
@@ -365,6 +374,10 @@ class DragonWarrior2(GamePlugin):
                 word = {"taken": " (you have it)", "opened": " (opened)"}
                 notes.append("Chests: " + " · ".join(
                     "%d %s%s" % (i, loot_name(c), word.get(state.treasure_state(g, c), "")) for i, c in enumerate(rows, 1)))
+            bare = W.empty.get(g.map, ())
+            if bare:
+                notes.append("%s empty chest%s here" % (("One" if len(bare) == 1 else str(len(bare))) + (" more" if rows else ""),
+                                                        "" if len(bare) == 1 else "s"))
             notes += tips.shop_notes(D, g.map, g)
         v["notes"] = steps.LOC.get(g.map, []) + notes
         if W:

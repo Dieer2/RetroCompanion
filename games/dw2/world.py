@@ -14,12 +14,13 @@ then the other maps, each with a rim of one tile, then Lianport's harbour aboard
 import heapq
 from bisect import bisect_right
 
-from . import battle
+from . import battle, pictures
 from .data import DIGITS, FIRST_CAVE, FIRST_TOWER, LIANPORT, PROLOGUE, WORLD, tile_set
 from .state import (ARMOR_ERDRICK, CHARM, CLOAK_WIND, EYE, GOLDEN_KEY, JAILORS_KEY, SILVER_KEY, WATER_CLOTH,
-                    treasure_state)
+                    chest_key, treasure_state)
 
 ILLUSION = 0x00
+CHEST_TILE = "k"                                 # in every set of squares: caves and towers count its first quarter
 SHIP = 0x10000                                   # added to a node of the world map: the same tile, aboard
 
 MAPS = {
@@ -268,6 +269,15 @@ class World:
                 by.setdefault(c["map"], []).append(c)
         # the people who never leave their tile: routes go round them when that is not much longer
         self.standing = {int(m): [tuple(p) for p in v] for m, v in data["events"]["standing"].items()}
+        # chests that stand on a map without being in that list: the game opens them and says "But it was empty"
+        self.empty = {}
+        for m, rows in self.rows.items():
+            for y, r in enumerate(rows) if m not in (WORLD, PROLOGUE) else ():
+                for x, c in enumerate(r):
+                    if c == CHEST_TILE and (x, y) not in {(q["x"], q["y"]) for q in self.chests.get(m, ())}:
+                        self.empty.setdefault(m, []).append((x, y))
+        self.coast = self._coast = None                 # how the game picks the squares of a coast (pictures.py)
+        self.squares = {}                               # map -> name of its set of squares (pictures.py)
         self._graph = None
         self._fields = []                               # the last few searches, newest first
         self._static = {}                               # what is worked out once: marks, areas, monsters
@@ -606,22 +616,22 @@ class World:
                        else "shaft" if m in SHAFT_MAPS else "floor"]
 
     def repaint(self, m, means):
-        """[(x, y, colour)] of the tiles that do not look as the ROM has them: story changes and opened doors."""
+        """[(x, y, colour, character)] of the tiles that do not look as the ROM has them: story changes and opened doors."""
         out = []
         if m == WORLD:
             if means.malroth:
-                out += [(x, y, COL_WORLD["2"]) for x, y in sorted(GONE)]
+                out += [(x, y, COL_WORLD["2"], "2") for x, y in sorted(GONE)]
             if means.watergate:
-                out += [(x, y, COL_WORLD["4"]) for x, y in sorted(CANAL)]
+                out += [(x, y, COL_WORLD["4"], "4") for x, y in sorted(CANAL)]
             if not means.rhone:
-                out.append(RHONE_MOUTH + (COL_WORLD["5"],))
+                out.append(RHONE_MOUTH + (COL_WORLD["5"], "5"))
             if means.shoals:
-                out += [(x, y, COL_WORLD["4"]) for x, y in sorted(SHOALS) if int(self.rows[WORLD][y][x], 32) >= 0x13]
+                out += [(x, y, COL_WORLD["4"], "4") for x, y in sorted(SHOALS) if int(self.rows[WORLD][y][x], 32) >= 0x13]
         elif m == 0x12 and means.watergate:
-            out += [(2, 5, COL_TOWN["4"]), (3, 5, COL_TOWN["4"])]
+            out += [(2, 5, COL_TOWN["4"], "4"), (3, 5, COL_TOWN["4"], "4")]
         elif means.doors[0] == m:
             floor = self.palette(m)["0"]
-            out += [(x, y, floor) for x, y, _ in self.doors(m, whole=True) if self.tile(m, x, y, means) == 0]
+            out += [(x, y, floor, "0") for x, y, _ in self.doors(m, whole=True) if self.tile(m, x, y, means) == 0]
         return out
 
     def map_spec(self, g, path, goal, zoomed):
@@ -640,10 +650,14 @@ class World:
             z = MAP_W / 256.0 if m == WORLD else max(2, min(MAP_W // w, 330 // h, 14))
         rects, labels = self.repaint(m, means), []
         for i, c in enumerate(self.chests.get(m, ()), 1):
-            if treasure_state(g, c) != "here":
-                rects.append((c["x"], c["y"], COL_OPENED))
+            st = treasure_state(g, c)
+            if st != "here":
+                rects += self.gone_chest(c["x"], c["y"], st)
             elif z >= 9:
                 labels.append((c["x"], c["y"], str(i)))
+        for x, y in self.empty.get(m, ()):
+            if chest_key(m, x, y) in g.opened:
+                rects += self.gone_chest(x, y, "opened")
         on_map = [(x, y) for (pm, x, y) in (path or ()) if pm == m]
         mark = None
         if goal and goal[0] == "tile" and goal[1] == m:
@@ -654,8 +668,20 @@ class World:
                 if kind not in ("door", "board", "land"):
                     mark = w_[1:] if w_ else path[i][1:]
                     break
-        return dict(base=("dw2", m), rows=self.rows[m], palette=self.palette(m), x0=x0, y0=y0, vw=vw, vh=vh, z=z,
+        return dict(base=("dw2", m), tiles=self.squares.get(str(m)), art=self.art(m), rows=self.rows[m], palette=self.palette(m), x0=x0, y0=y0, vw=vw, vh=vh, z=z,
                     rects=rects, labels=labels, path=on_map, goal=mark, player=(px, py), wrap=m == WORLD)
+
+    def gone_chest(self, x, y, state):
+        """The changed square of a chest: the floor once it is open, darker when what it held is already the party's."""
+        return [(x, y, COL_OPENED, "0") if state == "opened" else (x, y, COL_OPENED)]
+
+    def art(self, m):
+        """The rows for the squares of the ROM where they are not the map's own: the sea along the coasts."""
+        if m != WORLD or not self.coast:
+            return None
+        if self._coast is None:
+            self._coast = pictures.coast(self.rows[WORLD], self.coast)
+        return self._coast
 
     # -- the full-size map -------------------------------------------------------
     def areas(self):
@@ -727,6 +753,8 @@ class World:
                 add(x, y, kind, name + (" (%s entrance)" % side if side else ""), [], tm, True, place=pi)
         for i, c in enumerate(self.chests.get(m, ()), 1):
             add(c["x"], c["y"], "chest", "%d %s" % (i, loot_name(c)), ["Chest: %s" % loot_name(c)], loot=c)
+        for x, y in self.empty.get(m, ()):
+            add(x, y, "chest", "Empty chest", ["This chest holds nothing"], bare=True)
         for c in self.finds.get(m, ()):
             if c["x"] is not None:
                 add(c["x"], c["y"], "find", loot_name(c),
@@ -798,7 +826,10 @@ class World:
             marks, rects = [], self.repaint(m, means)
             for mk in self.marks(m):
                 mk = dict(mk, lines=list(mk["lines"]))
-                row = mk.pop("loot", None)
+                row, bare = mk.pop("loot", None), mk.pop("bare", False)
+                if bare and g is not None and g.map == m and chest_key(m, mk["x"], mk["y"]) in g.opened:
+                    mk["lines"].append("Opened")
+                    rects += self.gone_chest(mk["x"], mk["y"], "opened")
                 st = treasure_state(g, row, mk["kind"] == "chest") if row is not None and g is not None else "here"
                 if st != "here":
                     mk["lines"].append({"taken": "You have it", "opened": "Opened",
@@ -806,9 +837,9 @@ class World:
                     if st == "taken":
                         mk["status"] = "done"
                     if mk["kind"] == "chest":
-                        rects.append((mk["x"], mk["y"], COL_OPENED))
+                        rects += self.gone_chest(mk["x"], mk["y"], st)
                 marks.append(mk)
-            out[m] = dict(name=MAPS[m], status=None, rows=self.rows[m], palette=self.palette(m),
+            out[m] = dict(name=MAPS[m], status=None, tiles=self.squares.get(str(m)), art=self.art(m), rows=self.rows[m], palette=self.palette(m),
                           notes=list(self._static[("notes", m)]), marks=marks,
                           areas=self.areas() if m == WORLD else [], path=on.get(m, []), rects=rects)
         return out

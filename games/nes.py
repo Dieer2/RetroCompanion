@@ -132,3 +132,23 @@ def figure(px, bg="#000000", pad=2, square=True):
             row.append(keys[c])
         rows.append("".join(row))
     return {"rows": rows, "palette": pal}
+
+
+def blocks(chr_data, base, table, palettes, back):
+    """The 16 x 16 squares a map is drawn with, side by side as one picture. table: {character: (four tile
+    numbers in the order top left, top right, bottom left, bottom right, palette 0-3)}. Returns dict(chars,
+    rows, palette): 16 rows, each square in the order of chars. companion/web/tiles.js draws from it."""
+    chars = sorted(table)
+    keys, pal, grid = {}, {}, [[] for _ in range(16)]
+    for ch in chars:
+        nums, p = table[ch]
+        quarters = [tile(chr_data, base + n) for n in nums]
+        for y in range(16):
+            for q in (0, 1):
+                for c in quarters[(y >> 3) * 2 + q][y & 7]:
+                    rgb = RGB[(palettes[p & 3][c - 1] if c else back) & 0x3F]
+                    if rgb not in keys:
+                        keys[rgb] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[len(keys)]
+                        pal[keys[rgb]] = rgb
+                    grid[y].append(keys[rgb])
+    return {"chars": "".join(chars), "rows": ["".join(r) for r in grid], "palette": pal}

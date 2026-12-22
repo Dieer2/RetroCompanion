@@ -7,6 +7,14 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-22", title="Version 0.18", items=[
+        "Guides: a new tab on the pages of Dragon Warrior and Dragon Warrior II, with 22 tables you can search and sort. Who can wear "
+        "what and what it adds, the best gear in each town, items, spells, monsters and where they attack, bosses, shops, "
+        "chests, levels, and how the game counts a blow",
+        "Maps are drawn with the game's own ground, walls and trees, read from your ROM. Zoomed far out they keep the "
+        "plain colours, which are easier to read there",
+        "Chests that hold nothing are on the maps too, marked as empty. Moonbrooke Castle has two of them",
+    ]),
     dict(date="2026-12-22", title="Version 0.17.1", items=[
         "No more slowdown in the first seconds of a game. On screens faster than 60 Hz the overlay could throw RetroArch "
         "out of step, and the picture ran at about 50 frames a second. Play now makes RetroArch keep the exact pace of "

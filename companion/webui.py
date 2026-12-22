@@ -170,6 +170,10 @@ class LibraryApi:
         self._app.show_tab(key)
 
     @locked
+    def guides(self, pid):
+        return self._app.guides(pid)
+
+    @locked
     def play(self):
         r = self._app.play()
         self._app.push()
@@ -444,8 +448,8 @@ class OverlayApi:
 
     @locked
     def map_base(self, key):
-        rows, pal = self._ov.bases.get(key, ([], {}))
-        return {"rows": rows, "palette": pal}
+        rows, pal, tiles, art = self._ov.bases.get(key, ([], {}, None, None))
+        return {"rows": rows, "palette": pal, "tiles": self._ov.p.tiles(tiles) if tiles else None, "art": art}
 
     @locked
     def height(self, h):

@@ -96,6 +96,13 @@ a spell, and a small window beside the module tells what it does: its attack or 
 that compares with what you wear, the price, whether you have the gold, where it is sold
 and what a shop pays for it. It follows the word under the pointer.
 
+## Guides
+
+The Guides tab on a game's page holds tables to look things up in, while you play or not: who can wear
+what and what it adds, items, spells, monsters and where they attack, shops, chests, levels, and the rules
+the game counts with. Search in a table, or click a heading to sort it. The figures of monsters, chests and
+the like are read from your own ROM, so those tables appear once you have chosen it.
+
 ## The full-size map
 
 F, or the corner icon in the map module's header, opens one large window with the whole

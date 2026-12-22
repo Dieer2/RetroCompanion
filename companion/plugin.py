@@ -134,6 +134,17 @@ class GamePlugin:
         observe() recorded; state may be None."""
         return None
 
+    def guides(self, state=None, memo=None):
+        """Tables for the Guides tab of the library, [] when the game has none:
+             {id, title, text,
+              cols  [[heading, kind]]     kind: "" words, "num" a figure (sorts from the highest), "yes" for whom
+              rows  [{"c": [cells], "g": heading of its group, "n": [lines below the row]}]
+              pick  [numbers of the "yes" columns the reader can choose one of]    optional}
+           A cell is text, a number, True or False in a "yes" column (text there counts as yes), or None. state is
+           the running game's, or None; memo the notes track() keeps. What needs the player's ROM is left out
+           without it: data_status() tells the reader why."""
+        return []
+
     def wants_rom(self):
         """True when something should be read from the player's ROM again (at start, if the ROM is known)."""
         return bool(self.data_status())
@@ -155,6 +166,11 @@ class GamePlugin:
 
     def background(self, bid):
         """One of them as dict(rows=[str], palette={char: colour}), read from the player's ROM; None without it."""
+        return None
+
+    def tiles(self, key):
+        """A set of map squares read from the player's ROM (games/nes.py, blocks()), by the name a map gives as its
+        "tiles" (the live map and the full-size one). None: that map is drawn in plain colours."""
         return None
 
     def banner(self):

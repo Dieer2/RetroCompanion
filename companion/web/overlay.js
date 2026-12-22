@@ -19,6 +19,7 @@ function base(key) {
     const h = d.rows.length, w = h ? d.rows[0].length : 0;
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
+    c.sheet = tileSheet(d.tiles); c.art = d.art || d.rows;
     if (!w) return c;
     const g = c.getContext("2d"), img = g.createImageData(w, h), rgb = {};
     for (const [ch, col] of Object.entries(d.palette)) rgb[ch] = [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16));
@@ -58,26 +59,38 @@ async function drawMap(cv, spec, avail, maxh) {
     }
     return out;
   };
-  for (const [sy, nh, py] of spans(y0, vh, mh)) for (const [sx, nw, px] of spans(x0, vw, mw))
-    g.drawImage(src, sx, sy, nw, nh, px, py, nw * z, nh * z);
+  const sheet = z >= ART_Z ? src.sheet : null;
+  for (const [sy, nh, py] of spans(y0, vh, mh)) for (const [sx, nw, px] of spans(x0, vw, mw)) {
+    if (sheet) sheet.area(g, src.art, sx, sy, Math.min(nw, src.width - sx), Math.min(nh, src.height - sy), px, py, z);
+    else g.drawImage(src, sx, sy, nw, nh, px, py, nw * z, nh * z);
+  }
   const mod = (a, n) => ((a % n) + n) % n;
   const vis = (x, y) => mod(x - x0, mw) < vw && mod(y - y0, mh) < vh;
   const pos = (x, y) => [mod(x - x0, mw) * z + z / 2, mod(y - y0, mh) * z + z / 2];
-  for (const [x, y, c] of spec.rects || []) if (vis(x, y)) { const [px, py] = pos(x, y); g.fillStyle = c; g.fillRect(px - z / 2, py - z / 2, z, z); }
+  for (const [x, y, c, ch] of spec.rects || []) if (vis(x, y)) { const [px, py] = pos(x, y); tileChange(g, sheet, ch, c, px - z / 2, py - z / 2, z); }
   if (z >= 9) {
-    g.font = `${Math.max(6, z - 4)}px "Roboto Mono", Consolas, monospace`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#000";
-    for (const [x, y, t] of spec.labels || []) if (vis(x, y)) { const [px, py] = pos(x, y); g.fillText(t, px, py); }
+    g.font = `${Math.max(6, z - 4)}px "Roboto Mono", Consolas, monospace`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = sheet ? "#fff" : "#000";
+    g.strokeStyle = "#12110f"; g.lineWidth = 3; g.lineJoin = "round";
+    for (const [x, y, t] of spec.labels || []) if (vis(x, y)) {
+      const [px, py] = pos(x, y);
+      if (sheet) g.strokeText(t, px, py);
+      g.fillText(t, px, py);
+    }
   }
   const css = getComputedStyle(document.documentElement);
   const route = css.getPropertyValue("--route").trim() || "#7fd6e0", neg = css.getPropertyValue("--neg").trim() || "#ef5b5b";
   g.lineCap = g.lineJoin = "round";
   for (const pts of runs((spec.path || []).filter(p => vis(p[0], p[1])).map(([x, y]) => [mod(x - x0, mw) + x0, mod(y - y0, mh) + y0]))) {
-    g.strokeStyle = route; g.lineWidth = Math.max(2, Math.floor(z / 4));
-    g.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = pos(x, y); i ? g.lineTo(px, py) : g.moveTo(px, py); }); g.stroke();
+    const w = Math.max(2, Math.floor(z / 4));
+    g.beginPath(); pts.forEach(([x, y], i) => { const [px, py] = pos(x, y); i ? g.lineTo(px, py) : g.moveTo(px, py); });
+    if (sheet) { g.strokeStyle = "#12110f"; g.lineWidth = w + 2; g.stroke(); }       // the squares are busier than plain colours
+    g.strokeStyle = route; g.lineWidth = w; g.stroke();
   }
   if (spec.goal && vis(...spec.goal)) {
     const [px, py] = pos(...spec.goal);
-    g.strokeStyle = route; g.lineWidth = 2; g.beginPath(); g.arc(px, py, Math.max(4, z * 0.7), 0, 7); g.stroke();
+    g.beginPath(); g.arc(px, py, Math.max(4, z * 0.7), 0, 7);
+    if (sheet) { g.strokeStyle = "#12110f"; g.lineWidth = 4; g.stroke(); }
+    g.strokeStyle = route; g.lineWidth = 2; g.stroke();
   }
   if (spec.player && vis(...spec.player)) {
     const [px, py] = pos(...spec.player), r = Math.max(3, z * 0.45);

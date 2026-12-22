@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE)
 from mock_ra import Mock, setram
 from companion.retroarch import RetroArch
-from companion.plugin import Progress
+from companion.plugin import GamePlugin, Progress
 from companion.store import Store
 import games.dragon_warrior as DW
 P = DW.PLUGIN
@@ -673,4 +673,30 @@ assert lay() == "docked" == lay(ra_layout="nonsense") and lay(ra_layout="window"
 game, strip = dock_split((0, 0, 1920, 1032), P.aspect)
 assert game[2] == strip[0] and game[2] + strip[2] == 1920 and dock_split((0, 0, 1280, 1024), P.aspect) is None
 print("layouts OK")
+# the tables of the Guides tab: every row as wide as its heading, figures only in figure columns, and what the game tells
+import json
+def check_guides(tables):
+    assert len({t["id"] for t in tables}) == len(tables) and json.dumps(tables)
+    for t in tables:
+        assert t["rows"] and t["title"] and all(kind in ("", "num", "yes") for _, kind in t["cols"]), t["id"]
+        for r in t["rows"]:
+            assert len(r["c"]) == len(t["cols"]) and all(isinstance(n, str) and n for n in r["n"]), (t["id"], r)
+            for c, (_, kind) in zip(r["c"], t["cols"]):
+                assert (c is None or type(c) is int) if kind == "num" else isinstance(c, (bool, str)) if kind == "yes" else isinstance(c, str), (t["id"], r)
+    return {t["id"]: {r["c"][0]: r for r in t["rows"]} for t in tables}
+T1 = check_guides(P.guides())
+assert T1["gear"]["Erdrick's Sword"]["c"][1] == 40 and T1["gear"]["Flame Sword"]["c"][1:5] == [28, 9800, 4900, "Cantlin"]
+assert P.guides.__func__ is not GamePlugin.guides and GamePlugin.guides(P) == []
+if P.world is not None:
+    assert len(T1["monsters"]) == 40 and T1["monsters"]["Slime"]["c"][1] == 3 and "Fairy Flute" in T1["treasures"]
+    assert P.world.empty and P.tiles("no such set") is None
+    bare, P.world = P.world, None
+    assert "monsters" not in check_guides(P.guides()) and "rules" in check_guides(P.guides()); P.world = bare
+class GA: sel, by_id, live_pid, live_state, store = P, {P.id: P}, None, None, NS(game=lambda i: {"ach_memo": {"kills": {"0": 7}}})
+shown = App.guides(GA, P.id)["guides"]
+check_guides(shown)
+assert "Now" not in [c[0] for c in shown[0]["cols"]]                                # nothing worn: no such column
+if P.world is not None:
+    assert next(t for t in shown if t["id"] == "monsters")["rows"][0]["c"][-1] == 7
+print("guides OK: %d tables" % len(shown))
 print("ALL OK")

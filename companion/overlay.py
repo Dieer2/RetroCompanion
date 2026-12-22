@@ -78,8 +78,8 @@ def R(kind, value, gap=T.S1, act=None):
 def map_spec(spec, bases):
     """A plugin's map spec for the window: the tile rows travel once per map (by key), the rest each time."""
     key = json.dumps(spec["base"], default=str)
-    bases[key] = (spec["rows"], spec["palette"])
-    out = {k: v for k, v in spec.items() if k not in ("rows", "palette", "base")}
+    bases[key] = (spec["rows"], spec["palette"], spec.get("tiles"), spec.get("art"))
+    out = {k: v for k, v in spec.items() if k not in ("rows", "palette", "base", "tiles", "art")}
     out["base"] = key
     out["mw"], out["mh"] = len(spec["rows"][0]), len(spec["rows"])
     return out
@@ -114,7 +114,7 @@ class Overlay:
         self.info = []              # lines the library adds to the stats module (play time, last save)
         self.info_short = ""
         self.played = ""            # play time of this game, for the bar at the top
-        self.bases = {}             # map key -> (rows, palette), handed to the window when it asks
+        self.bases = {}             # map key -> (rows, palette, squares, their rows), handed to the window when it asks
         self._sent = None
         self._height = 0
         self.atlas = None

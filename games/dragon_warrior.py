@@ -53,7 +53,7 @@ FACES = (
 # (bank 0 $9AAF), the tiles the sprite half of CHR bank 3. 38 is the Dragonlord's first form; his true form
 # is drawn on the background and is not here. A monster's picture opens once it has been defeated.
 EN_SPRITES, EN_PALS, EN_CHR, EN_BG = 0x99E4, 0x9AAF, 0x3000, "#000000"
-FACES_VERSION = 2               # raise it when the pictures change: the saved ones are read from the ROM again
+FACES_VERSION = 3               # raise it when the pictures change: the saved ones are read from the ROM again
 FINGERPRINT = "d03621c52bc56fc88ab0e0b70a220a5b8dedc7149bd8c49c26d1bedce164c12e"
 DATA = None          # the tables, once loaded
 
@@ -92,6 +92,37 @@ def extract_faces(rom):
         pic = sprites(chr_data, EN_CHR // 16, parts, [list(epal[k:k + 3]) for k in (0, 3, 6, 9)], bg=EN_BG)
         if pic:
             out["en%d" % n] = pic
+    return out
+
+
+# The squares of the maps (read from the game's code, 2026-12-22): 5 bytes each at $F5B5 (four tiles, palette), drawn
+# with CHR bank 1; $99E3 turns a character of the world map into the number of its square, $99F0 one of the 16 squares
+# of the sea by the neighbours that are land (1 above, 2 left, 4 right, 8 below), $9A00 a town's and $9A10 a dungeon's.
+SQUARES, SQ_CHR = 0xF5B5, 0x1000
+SQ_WORLD, SQ_SEA, SQ_TOWN, SQ_DUNGEON = 0x99E3, 0x99F0, 0x9A00, 0x9A10
+SQ_COLOURS = {"world": 0x9A46, "town": 0x9A56, "dungeon": 0x9A66}
+SEA_CHARS = "ghijklmnopqrstuv"      # the 16 squares of the sea in the rows of World.art
+
+
+def extract_tiles(rom):
+    """{"world" | "town" | "dungeon": nes.blocks()}: what the maps are drawn with."""
+    from .nes import blocks, split
+    prg, chr_data = split(rom, 0x10000)
+    number = lambda cpu: prg[cpu - 0x8000]          # bank 0
+    ids = {"world": dict([("%x" % i, number(SQ_WORLD + i)) for i in range(13)]
+                         + [(c, number(SQ_SEA + i)) for i, c in enumerate(SEA_CHARS)]),
+           "town": {"%x" % i: number(SQ_TOWN + i) for i in range(16)},
+           "dungeon": {"%x" % i: number(SQ_DUNGEON + i) for i in range(8)}}
+    out = {}
+    for name, cpu in SQ_COLOURS.items():
+        table = {}
+        for ch, n in ids[name].items():
+            b = prg[SQUARES + 5 * n:SQUARES + 5 * n + 5]    # the fixed bank: a CPU address is the place in the ROM
+            if n > 0x26 or len(b) < 5 or b[4] > 3:
+                raise ValueError("no squares where they should be")
+            table[ch] = (tuple(b[:4]), b[4])
+        c = prg[cpu - 0x8000:cpu - 0x8000 + 12]
+        out[name] = blocks(chr_data, SQ_CHR // 16, table, [c[0:3], c[3:6], c[6:9], c[9:12]], 0x0F)
     return out
 
 
@@ -212,6 +243,10 @@ SHOPS = {
 # were found with the nmikstas disassembly (github.com/nmikstas/dragon-warrior-disassembly); the bytes
 # were then read from the owner's own ROM (2026-11-14). code_facts() checks a ROM against this list.
 CODE_FACTS = [
+    (0xE622, "A595 291F", "an excellent move: 1 blow in 32"),
+    (0xE649, "A5CC 38 E541", "an excellent move: the attack minus up to half of it"),
+    (0xE5AE, "A541 4A4A 8540 AD0201 38 E540", "an enemy starts with its base HP less up to a quarter"),
+    (0xEFB7, "A5C8 4A CD0001 9025 205BC5 A595 2903", "an enemy runs 1 time in 4 when half the strength reaches its attack"),
     (0xDBBD, "2907 18 690A", "HEAL: random 0-7 plus 10 = 10 to 17 HP"),
     (0xDBDC, "290F 18 6955", "HEALMORE: random 0-15 plus 85 = 85 to 100 HP"),
     (0xDD03, "2907 18 6917", "Herb: random 0-7 plus 23 = 23 to 30 HP"),
@@ -946,9 +981,39 @@ class World:
             self.links.setdefault((tm, tx, ty), []).append((sm, sx, sy))
             if sm == 1:
                 self.entry[tm] = (1, sx, sy)
+        self.art = {1: self._coast(data["world"])}      # rows for the squares, where they differ from the map's own
         self.chests = {}
         for m, x, y, t in data["chests"]:
             self.chests.setdefault(m, []).append((x, y, CHEST.get(t, "?")))
+        # chests that are drawn but not in the game's list: TAKE says "There is nothing to take here" (CPU $E1F8)
+        self.empty = {}
+        for m, rows in self.rows.items():
+            have, tile = {c[:2] for c in self.chests.get(m, ())}, "4" if self.dun[m] else "3"
+            for y, r in enumerate(rows) if m != 1 else ():
+                for x, c in enumerate(r):
+                    if c == tile and (x, y) not in have:
+                        self.empty.setdefault(m, []).append((x, y))
+
+    @staticmethod
+    def _coast(rows):
+        """The world with the square of the sea the game picks along a coast (CPU $AB24): by the neighbours that are
+        neither water nor a bridge. Past the edge of the world counts as water."""
+        dry = [[c not in "4b" for c in r] for r in rows]
+        h, w, out = len(rows), len(rows[0]), []
+        for y, r in enumerate(rows):
+            out.append("".join(
+                c if c != "4" else SEA_CHARS[(y > 0 and dry[y - 1][x]) + 2 * (x > 0 and dry[y][x - 1])
+                                             + 4 * (x < w - 1 and dry[y][x + 1]) + 8 * (y < h - 1 and dry[y + 1][x])]
+                for x, c in enumerate(r)))
+        return out
+
+    def floor(self, m):
+        """The character of the bricks an opened chest leaves."""
+        return "2" if self.dun[m] else "6"
+
+    def tiles(self, m):
+        """The name of the set of squares a map is drawn with (extract_tiles)."""
+        return "world" if m == 1 else "dungeon" if self.dun[m] else "town"
 
     def tile(self, m, x, y):
         w, h = self.size[m]
@@ -1388,7 +1453,9 @@ class DragonWarrior(GamePlugin):
         """The profile pictures from the same ROM. Missing pictures never stop the rest."""
         try:
             with open(path, "rb") as fh:
-                faces = extract_faces(fh.read(0x20000))
+                rom = fh.read(0x20000)
+            faces = extract_faces(rom)
+            faces["_tiles"] = extract_tiles(rom)
             with open(FACES_FILE + ".tmp", "w", encoding="utf-8") as fh:
                 json.dump(dict(faces, _v=FACES_VERSION), fh, separators=(",", ":"))
             os.replace(FACES_FILE + ".tmp", FACES_FILE)
@@ -1434,12 +1501,20 @@ class DragonWarrior(GamePlugin):
             return sheet(pics, 13, 68, EN_BG) if pics else None
         return None
 
-    def avatar(self, pid):
-        if self.world is None:
-            return None
+    def _pictures(self):
         if getattr(self, "_faces", None) is None:
             self._faces = load_faces() or {}
-        return self._faces.get(pid)
+        return self._faces
+
+    def avatar(self, pid):
+        return self._pictures().get(pid) if self.world is not None and not pid.startswith("_") else None
+
+    def guides(self, g=None, memo=None):
+        from . import dragon_warrior_guides
+        return dragon_warrior_guides.guides(self.world, g, memo)
+
+    def tiles(self, key):
+        return self._pictures().get("_tiles", {}).get(key)
 
     def parse(self, blocks):
         g = Game(blocks[0], blocks[1] if len(blocks) > 1 else None)
@@ -1593,12 +1668,12 @@ class DragonWarrior(GamePlugin):
             z = 3 if g.map == 1 else max(2, min(380 // w, 330 // h, 14))
         rects, labels = [], []
         if g.map == 1 and g.mods & 0x08:
-            rects.append((64, 49, "#ff7bd0"))
+            rects.append((64, 49, "#ff7bd0", "b"))
         if g.map == 0x02 and g.mods & 0x04:
-            rects.append((10, 1, "#9fc4ff"))
+            rects.append((10, 1, "#9fc4ff", "7"))
         for i, (x, y, name) in enumerate(W.chests.get(g.map, ()), 1):
             if (x, y) in g.opened:
-                rects.append((x, y, "#5a5142"))
+                rects.append((x, y, "#5a5142", W.floor(g.map)))
             elif z >= 9:
                 labels.append((x, y, str(i)))
         on_map = [(x, y) for (m, x, y) in (path or ()) if m == g.map]
@@ -1608,7 +1683,7 @@ class DragonWarrior(GamePlugin):
         elif on_map:
             mark = on_map[-1]
         pal = COL_WORLD if g.map == 1 else (COL_DUN if W.dun[g.map] else COL_TOWN)
-        return dict(base=g.map, rows=W.rows[g.map], palette=pal, x0=x0, y0=y0, vw=vw, vh=vh, z=z,
+        return dict(base=g.map, tiles=W.tiles(g.map), art=W.art.get(g.map), rows=W.rows[g.map], palette=pal, x0=x0, y0=y0, vw=vw, vh=vh, z=z,
                     rects=rects, labels=labels, path=on_map, goal=mark, player=(g.x, g.y))
 
     # -- the full-size map -------------------------------------------------------
@@ -1706,10 +1781,11 @@ class DragonWarrior(GamePlugin):
                               ["Monsters around here: " + ", ".join(
                                   "%s (HP %d, ATK %d)" % (ENEMIES[e], DATA["en"][e][2], DATA["en"][e][0]) for e in en)
                                if en else "No monsters around here"]))
-        rects = [(64, 49, "#ff7bd0")] if g is not None and g.mods & 0x08 else []
+        rects = [(64, 49, "#ff7bd0", "b")] if g is not None and g.mods & 0x08 else []
         left = sorted(i for i in range(len(steps)) if steps[i]["id"] not in done)
         out["maps"][1] = dict(
             name=MAPS[1], status=state(now) if now is not None else "done", rows=W.rows[1], palette=COL_WORLD,
+            tiles=W.tiles(1), art=W.art[1],
             notes=(["Next: step %d, %s" % (now + 1, steps[now]["title"])] if now is not None else [])
             + ["%d of %d steps done" % (len(steps) - len(left), len(steps)),
                "Click a place for what is there and whether you still have something to do in it. "
@@ -1729,6 +1805,8 @@ class DragonWarrior(GamePlugin):
                     opened = g is not None and g.map == m and (x, y) in g.opened
                     add(marks, x, y, "chest", "%d %s" % (k, what), "info",
                         ["Chest: %s" % what] + (["Opened"] if opened else []))
+                for x, y in W.empty.get(m, ()):
+                    add(marks, x, y, "chest", "Empty chest", "info", ["This chest is only for show: it holds nothing"])
                 for a, b in W.links.items():
                     if a[0] != m:
                         continue
@@ -1737,9 +1815,9 @@ class DragonWarrior(GamePlugin):
                             ["Leads to %s" % MAPS[tm]], goto=tm)
                 rects = []
                 if g is not None and g.map == m:
-                    rects = [(x, y, "#5a5142") for (x, y, _) in W.chests.get(m, ()) if (x, y) in g.opened]
+                    rects = [(x, y, "#5a5142", W.floor(m)) for (x, y, _) in W.chests.get(m, ()) if (x, y) in g.opened]
                 if m == 0x02 and g is not None and g.mods & 0x04:
-                    rects.append((10, 1, "#9fc4ff"))
+                    rects.append((10, 1, "#9fc4ff", "7"))
                 en = W.enemies(m)
                 notes = step_lines(sorted(i for i in by_place.get(pi, [])
                                           if steps[i]["goal"][1] == m or len(maps) == 1))
@@ -1750,7 +1828,7 @@ class DragonWarrior(GamePlugin):
                 notes += LOC.get(m, [])
                 out["order"].append(m)
                 out["maps"][m] = dict(name=MAPS[m], status=info[pi][0], rows=W.rows[m],
-                                      palette=COL_DUN if W.dun[m] else COL_TOWN, notes=notes, marks=marks,
+                                      palette=COL_DUN if W.dun[m] else COL_TOWN, tiles=W.tiles(m), notes=notes, marks=marks,
                                       areas=[], path=path.get(m, []), rects=rects)
         return out
 

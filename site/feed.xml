@@ -7,6 +7,13 @@
   <description>New versions of Retro Companion, the free library for old games, with new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.18</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-22 Version 0.18</guid>
+    <pubDate>Tue, 22 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Guides: a new tab on the pages of Dragon Warrior and Dragon Warrior II, with 22 tables you can search and sort. Who can wear what and what it adds, the best gear in each town, items, spells, monsters and where they attack, bosses, shops, chests, levels, and how the game counts a blow&lt;/li&gt;&lt;li&gt;Maps are drawn with the game&#x27;s own ground, walls and trees, read from your ROM. Zoomed far out they keep the plain colours, which are easier to read there&lt;/li&gt;&lt;li&gt;Chests that hold nothing are on the maps too, marked as empty. Moonbrooke Castle has two of them&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.17.1</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-22 Version 0.17.1</guid>

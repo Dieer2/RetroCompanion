@@ -34,7 +34,7 @@ from .news import NEWS
 from .overlay import Overlay
 from .profile import (Profile, SHOP, SHOWCASE, GRADES, KINDS, ONE_OF, badges, game_items, grade, level_floor,
                       milestone_figures)
-from .plugin import Progress
+from .plugin import GamePlugin, Progress
 from .store import Store
 from . import theme as T
 
@@ -232,6 +232,7 @@ class App:
         self.overlay = None
         self.overlay_pid = None
         self.status = None          # last GET_STATUS
+        self.live_state = None      # what its memory said last
         self.live_pid = None        # plugin id of the running game
         self.live_conn = "offline"
         self.last_frame = 0.0
@@ -453,6 +454,7 @@ class App:
                 + (["in the game: %s" % fmt_when(saves["battery"])] if saves["battery"] else []),
                 "seen": gs.get("summary") or "",
                 "message": self.message.lstrip("!"), "error": self.message.startswith("!"),
+                "guides": type(p).guides is not GamePlugin.guides,
                 "note": note, "kind": p.kind, "added": self.is_added(p.id), "pin": p.counted,
                 "steps": steps, "cur": cur, "achs": achs, "about": about, "moby_note": moby_note,
                 "share": sharepic.available(),
@@ -483,6 +485,18 @@ class App:
         self.tab = key
         if key == "about":
             self.load_moby()
+
+    def guides(self, pid):
+        """The tables of a game's Guides tab: {"id", "guides", "note": what is missing without the ROM}."""
+        p = self.by_id.get(pid) or self.sel
+        g = self.live_state if self.live_pid == p.id else None
+        tables = p.guides(g, self.store.game(p.id).get("ach_memo"))
+        for t in tables:                                # a column with nothing in it (the game is not running) stays away
+            keep = [k for k in range(len(t["cols"])) if any(r["c"][k] not in ("", None) for r in t["rows"])]
+            t["cols"], t["pick"] = [t["cols"][k] for k in keep], [keep.index(k) for k in t.get("pick", ()) if k in keep]
+            for r in t["rows"]:
+                r["c"] = [r["c"][k] for k in keep]
+        return {"id": p.id, "guides": tables, "note": p.data_status()}
 
     # -- play time and saves -------------------------------------------------------------
     def beaten(self, pid):
@@ -1474,7 +1488,7 @@ class App:
         if pid is None:
             self.presence.set(None)
             was = self.by_id.get(self.live_pid)
-            self.live_pid, self.live_conn, self.dismissed = None, "offline", None
+            self.live_pid, self.live_conn, self.dismissed, self.live_state = None, "offline", None, None
             if was is not None and was.kind == "program" and not was.described and time.time() - self.started < 5:
                 self.say("%s closed right after it was started. It may not have found the game: check the file" % (
                     os.path.splitext(os.path.basename(was.entry.get("program") or ""))[0] or was.title), error=True)
@@ -1500,7 +1514,7 @@ class App:
                 state = None
             conn = "live" if state is not None else "nostate"
         self.live_pid = pid if (st is not None or blocks is not None) else None
-        self.live_conn = conn
+        self.live_conn, self.live_state = conn, state
         if p.kind != "retroarch" and self.message == "Starting %s" % p.title:       # it is there now
             self.say("")
         if state is not None:

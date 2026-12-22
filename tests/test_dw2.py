@@ -85,6 +85,8 @@ if rom:
     print("DW2 tables read from the ROM, facts in its code agree")
     from games.dw2 import pictures
     pics = pictures.extract(raw)
+    squares = {k: pics.pop(k) for k in list(pics) if k.startswith("_")}         # what the maps are drawn with
+    assert set(squares) == {"_tiles", "_map_tiles", "_coast"} and squares["_tiles"] and squares["_coast"]
     assert len(pics) == 82 and all(len(p["rows"]) == len(p["rows"][0]) <= 104 for p in pics.values())
     assert all(p["palette"]["."] == "#000000" and len(p["palette"]) > 2 for p in pics.values())
     assert len(pics["m1"]["rows"]) < len(pics["m82"]["rows"])           # a Slime and Malroth
@@ -131,4 +133,19 @@ for n, state in ((3, slimes(3, 3)), (2, slimes(2, 0xFF)), (2, slimes(2, 0xFF, 0x
     assert FB.in_battle(state) and [x["slot"] for _, x in FB.living(FB.parse(state))] == list(range(n))
 assert not FB.in_battle(slimes(2, 3))                  # a table that does not agree with itself is still no battle
 print("a monster that runs away OK")
+# the tables of the Guides tab
+import json
+def tables(q, *a):
+    out = q.guides(*a)
+    for t in out:
+        assert t["rows"] and all(len(r["c"]) == len(t["cols"]) for r in t["rows"]) and json.dumps(t), t["id"]
+    return {t["id"]: {(r["g"], r["c"][0]): r["c"] for r in t["rows"]} for t in out}
+T2 = tables(P, g, {"kills": {"1": 5}})
+worn = {k[1]: c for k, c in T2["gear"].items()}
+assert [bool(x) for x in worn["Full Plate Armor"][1:4]] == [bool(x) for x in worn["Steel Shield"][1:4]] == [True, False, False]
+assert [bool(x) for x in worn["Magic Armor"][1:4]] == [True, True, False] and worn["Iron Spear"][4:6] == [20, 770]
+assert T2["monsters"][("", "Slime")][-1] == 5 and len(T2["monsters"]) == len({m["name"] for m in P.d["monsters"]["monsters"]})
+assert sorted(P.world.empty[9]) == [(11, 6), (12, 3)]          # Moonbrooke: two chests that hold nothing
+assert ("Moonbrooke Castle", "Empty") in T2["treasures"]
+print("guides OK: %d tables" % len(T2))
 print("ALL OK")

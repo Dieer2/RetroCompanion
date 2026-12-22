@@ -1,4 +1,4 @@
 """Retro Companion: a game library + live walkthrough overlay platform for RetroArch."""
 APP_NAME = "Retro Companion"
-VERSION = "0.17.1"
+VERSION = "0.18"
 SUPPORT_URL = "https://retro.dieergames.hu/support"

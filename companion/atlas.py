@@ -8,9 +8,10 @@ It shows what a plugin's atlas() returns and knows nothing about any game:
      "order": [map id],                      the list of maps, in this order
      "maps": {id: {"name": str, "status": str,
                    "rows": [str], "palette": {char: colour},     one character per tile
+                   "tiles": name of a set of squares (plugin.tiles()), "art": rows for them when they differ,
                    "notes": [str],           shown while nothing is selected
                    "marks": [mark], "areas": [(x0, y0, x1, y1, [str])],
-                   "path": [(x, y)], "rects": [(x, y, colour)]}}}
+                   "path": [(x, y)], "rects": [(x, y, colour) or (x, y, colour, character of the square)]}}}
 
     mark = {"x", "y", "kind": a filter key, "name": str, "status": str, "lines": [str],
             "goto": map id or None, "label": show the name on the map}
@@ -57,14 +58,19 @@ class Atlas:
         maps = {}
         for k, mp in self.data["maps"].items():
             key = str(k)
-            m = {a: b for a, b in mp.items() if a not in ("rows", "palette")}
+            m = {a: b for a, b in mp.items() if a not in ("rows", "palette", "art")}
             m["w"], m["h"] = len(mp["rows"][0]), len(mp["rows"])
             if key not in self.has:
                 m["rows"], m["palette"] = mp["rows"], mp["palette"]
+                if mp.get("art"):
+                    m["art"] = mp["art"]
             m["paths"] = runs(mp.get("path") or ())
             maps[key] = m
         d = {k: v for k, v in self.data.items() if k != "maps"}
         d["maps"] = maps
+        new = {mp["tiles"] for k, mp in self.data["maps"].items() if mp.get("tiles") and str(k) not in self.has}
+        if new:                     # each set once, with the first maps that use it
+            d["sheets"] = {k: self.ov.p.tiles(k) for k in sorted(new)}
         d["order"] = [str(m) for m in self.data["order"]]
         d["here"] = None if self.data.get("here") is None else str(self.data["here"])
         for mk in (mm for mp in maps.values() for mm in mp.get("marks", ())):

@@ -8,6 +8,8 @@ const LABEL_Z = 12;               // the names of small things show from this zo
 let D = null, off = new Set(), accent = "#e3b84b";
 const maps = {};                  // id -> merged map data (rows kept from the first time)
 const tiles = {};                 // id -> canvas with one pixel per tile
+const sheets = {};                // name of a set of squares -> tileSheet()
+let chunks = {}, chunkOf = "";    // pieces of the shown map already drawn at the shown size
 const zoom = {};                  // id -> pixels per tile
 let shown = null, follow = true, sel = null, tile = null;
 let ox = 0, oy = 0;               // where the map's corner is in the view
@@ -39,6 +41,23 @@ function tileCanvas(id) {
   return (tiles[id] = c);
 }
 
+const CHUNK = 32;                 // squares a side of one piece
+function drawArt(g, sheet, z) {
+  const mp = maps[shown], rows = mp.art || mp.rows, v = $("#view"), side = CHUNK * z;
+  if (chunkOf !== shown + "|" + z) { chunks = {}; chunkOf = shown + "|" + z; }
+  for (let cy = Math.max(0, Math.floor(-oy / side)); cy * CHUNK < mp.h && oy + cy * side < v.clientHeight; cy++)
+    for (let cx = Math.max(0, Math.floor(-ox / side)); cx * CHUNK < mp.w && ox + cx * side < v.clientWidth; cx++) {
+      const k = cx + "," + cy;
+      if (!chunks[k]) {
+        const nw = Math.min(CHUNK, mp.w - cx * CHUNK), nh = Math.min(CHUNK, mp.h - cy * CHUNK), c = document.createElement("canvas");
+        c.width = nw * z; c.height = nh * z;
+        sheet.area(c.getContext("2d"), rows, cx * CHUNK, cy * CHUNK, nw, nh, 0, 0, z);
+        chunks[k] = c;
+      }
+      g.drawImage(chunks[k], ox + cx * side, oy + cy * side);
+    }
+}
+
 // ---------------------------------------------------------------- data
 function set(p) {
   accent = p.accent || accent;
@@ -46,6 +65,7 @@ function set(p) {
   setAccent(document.documentElement, accent);
   off = new Set(p.off);
   const d = p.data;
+  for (const [k, s] of Object.entries(d.sheets || {})) sheets[k] = tileSheet(s);
   for (const [id, m] of Object.entries(d.maps)) maps[id] = Object.assign({}, maps[id] || {}, m);
   const moved = D && d.here !== D.here;
   D = d;
@@ -97,6 +117,11 @@ function marker(g, x, y, r, status, kind) {
     g.fillStyle = col; g.fill(); g.strokeStyle = dark; g.lineWidth = 1; g.stroke();
   }
 }
+// behind a name on a map drawn with the game's squares: those are too lively to read on
+function plate(g, x, y, w, h) {
+  g.save(); g.globalAlpha = .78; g.fillStyle = "#12110f";
+  g.beginPath(); g.roundRect(x - 4, y - 1, w + 8, h + 1, 4); g.fill(); g.restore();
+}
 function label(g, x, y, text, col, size, align) {
   g.font = `${size}px Roboto, sans-serif`; g.textAlign = align || "left"; g.textBaseline = "top";
   g.lineWidth = 3; g.strokeStyle = "#12110f"; g.lineJoin = "round"; g.strokeText(text, x, y);
@@ -117,9 +142,11 @@ function draw() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.imageSmoothingEnabled = false;
   const mp = maps[shown], z = zoom[shown];
-  g.drawImage(tileCanvas(shown), ox, oy, mp.w * z, mp.h * z);
+  const sheet = z >= ART_Z ? sheets[mp.tiles] : null;
+  if (sheet) { ox = Math.round(ox); oy = Math.round(oy); drawArt(g, sheet, z); }
+  else g.drawImage(tileCanvas(shown), ox, oy, mp.w * z, mp.h * z);
   const pos = (x, y) => [ox + x * z + z / 2, oy + y * z + z / 2];
-  for (const [x, y, c] of mp.rects || []) { g.fillStyle = c; g.fillRect(ox + x * z, oy + y * z, z, z); }
+  for (const [x, y, c, ch] of mp.rects || []) tileChange(g, sheet, ch, c, ox + x * z, oy + y * z, z);
   if (!off.has("zone")) {
     g.setLineDash([4, 4]); g.strokeStyle = "#12110f"; g.lineWidth = 1;
     for (const [x0, y0, x1, y1] of mp.areas || []) g.strokeRect(ox + x0 * z + .5, oy + y0 * z + .5, (x1 - x0 + 1) * z, (y1 - y0 + 1) * z);
@@ -152,6 +179,7 @@ function draw() {
       if (!ok.length && !must) continue;
       const [x, y] = (ok.length ? ok : spots)[0];
       taken.push([x, y, x + tw, y + th]);
+      if (sheet) plate(g, x, y, tw, th);
       label(g, x, y, m.name, tint(m.status)[1], size);
     }
   }
@@ -160,7 +188,7 @@ function draw() {
     const [px, py] = pos(...pl), q = Math.max(4, Math.min(9, z * .5));
     g.fillStyle = "#fff"; g.strokeStyle = css("--neg"); g.lineWidth = 2;
     g.fillRect(px - q, py - q, 2 * q, 2 * q); g.strokeRect(px - q, py - q, 2 * q, 2 * q);
-    if (!off.has("names")) label(g, px, py - q - 18, "You", "#ffffff", 12, "center");
+    if (!off.has("names")) { if (sheet) plate(g, px - 11, py - q - 19, 22, 16); label(g, px, py - q - 18, "You", "#ffffff", 12, "center"); }
   }
 }
 

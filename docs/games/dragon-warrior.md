@@ -14,7 +14,8 @@ Dragon Warrior is the NES original from 1989, the first Dragon Quest. Retro Comp
 - The map of the place you are in, with the route to the next goal, across stairs and dungeon floors
 - In a fight: the enemy's HP, the hits it still takes, the chance of SLEEP and STOPSPELL, and the worst the enemy can do in one turn
 - What every weapon, armor, item and spell does, when you point at its name
-- The full map of Alefgard. Every place tells whether you are done there
+- The full map of Alefgard, drawn with the game's own ground and walls. Every place tells whether you are done there
+- Ten tables to look things up in: gear, items, spells, monsters and where they attack, shops, chests, levels and the game's own rules
 
 ## Guides
 
