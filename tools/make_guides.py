@@ -4,7 +4,7 @@
 
 Writes site/guides.html (the list), site/guides/<name>.html (one per article), site/games/<name>.html
 (one per supported game, from docs/games/*.md), site/news.html, site/feed.xml, site/ideas.html and
-site/sitemap.xml. Standard library only. An article starts with "title:", "description:"
+site/sitemap.xml, and puts the shared header and footer into the hand-written pages (HAND). Standard library only. An article starts with "title:", "description:"
 and "date:" lines, then a blank line, then a small subset of Markdown: "## " headings,
 "### " questions, paragraphs, "- " and "1. " lists, tables with | and [text](address) links.
 
@@ -32,8 +32,24 @@ MONTHS = ("January February March April May June July August September October N
 ORDER = ["dragon-warrior-walkthrough", "dragon-warrior-hidden-items", "dragon-warrior-levels-spells",
          "dragon-warrior-shops-prices", "dragon-warrior-game-code-facts", "dragon-warrior-history"]
 GAMES = ["dragon-warrior", "dragon-warrior-2"]      # the order on the site; a game's guides start with its name
-NAV = ('<a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a>'
-       '<a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a>')
+# the header and footer every page but the home page shares: (address, name)
+LINKS = [("/#plan", "Our plan"), ("/#games", "Games"), ("/guides", "Guides"), ("/news", "What's new"), ("/ideas", "Ideas"),
+         ("/#board", "Players"), ("/support", "Support")]
+HAND = {"404.html": "", "support.html": "/support", "privacy.html": ""}     # hand-written page -> its link in the header
+ART = {"dragon-warrior": "/img/home/w1.png", "dragon-warrior-2": "/img/home/w2.png"}    # the game's world map
+
+
+def header(on=""):
+    return ('<a class="skip" href="#main">Skip to the content</a>\n<header class="top">\n  <div class="wrap">\n'
+            '    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>\n'
+            '    <nav aria-label="Main">%s</nav>\n    <a class="btn small" href="/#get">Download</a>\n  </div>\n</header>') % "".join(
+        '<a%s href="%s">%s</a>' % (' class="on"' if u == on else "", u, n) for u, n in LINKS)
+
+
+FOOTER = ('<footer><div class="wrap">\n  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. '
+          'This site does not distribute ROMs.</p>\n  <p><a href="/">Home</a><a href="/news">What\'s new</a><a href="/ideas">Ideas</a>'
+          '<a href="/support">Support</a><a href="/privacy">Privacy</a>'
+          '<a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>\n</div></footer>')
 COST = dict(zip(DW.SPELL_ORDER, [4, 2, 2, 3, 2, 6, 8, 2, 10, 5]))
 TOWNS = ["Brecconary", "Garinham", "Kol", "Rimuldar", "Cantlin"]
 # places on the 120 x 120 overworld: name, x, y, kind ("town", "cave", "hidden")
@@ -69,18 +85,17 @@ PAGE = """<!doctype html>
 <link rel="stylesheet" href="/style.css">{ld}
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav>{nav}</nav>
-</header>
-<main class="doc article">
+{top}
+<main id="main">
+<div class="head{kind}">{art}
+  <div class="wrap">
+{head}
+  </div>
+  <div class="horizon"></div>
+</div>
 {body}
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs.</p>
-  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/news">What's new</a> · <a href="/ideas">Ideas</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a></p>
-</footer>{scripts}
+{footer}{scripts}
 <script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
 </body>
@@ -171,9 +186,10 @@ def tool_love():
 
 
 def image_overlay():
-    return ('<figure class="fig shot"><img src="/img/overlay.png" width="440" height="883" loading="lazy" '
-            'alt="The Retro Companion overlay at step 9: the guide, the hero\'s numbers and the map of Kol with the route to the flute">'
-            '<figcaption>The overlay at step 9. The line on the map leads to the tile where the Fairy Flute is.</figcaption></figure>')
+    return ('<figure class="fig shot tall"><img src="/img/overlay-step.png" width="768" height="1582" loading="lazy" '
+            'alt="The Retro Companion overlay at step 9: the guide, the hero\'s numbers and the map with the route to Kol">'
+            '<figcaption>The overlay at step 9, with sample numbers. The line on the map is the way to Kol, where the Fairy Flute is.'
+            '</figcaption></figure>')
 
 
 def image_in_game():
@@ -187,15 +203,53 @@ def achievement_list(plugin):
     out, last = [], None
     for a in plugin.achievements:
         if a["group"] != last:
-            out.append(("  </ul>\n" if last else "") + "  <h3>%s</h3>\n  <ul class=\"cups\">" % html.escape(a["group"]))
+            out.append(("  </ul>\n" if last else "") + "  <h3 class=\"cupg\">%s</h3>\n  <ul class=\"cups\">" % html.escape(a["group"]))
             last = a["group"]
         hidden = a.get("secret")
-        out.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %d points</em></li>' % (
+        out.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %d&nbsp;points</em></li>' % (
             grade(a["points"]), "Hidden achievement" if hidden else html.escape(a["title"], quote=False),
             "Keep playing to find it" if hidden else html.escape(a["text"], quote=False), a["points"]))
     total = sum(a["points"] for a in plugin.achievements)
-    return "  <p>%d achievements worth %s points. All of them together earn the platinum trophy.</p>\n%s\n  </ul>" % (
+    return "  <p class=\"sub\">%d achievements worth %s points. All of them together earn the platinum trophy.</p>\n%s\n  </ul>" % (
         len(plugin.achievements), "{:,}".format(total), "\n".join(out).lstrip())
+
+
+def slug_of(text):
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def contents(body):
+    """The list at the side of an article: it ticks off what has been read (site/motion.js)."""
+    heads = re.findall(r"^## (.+)$", body, flags=re.M)
+    return '<nav class="toc" aria-label="In this guide">\n    <p>In this guide</p>\n    <ol>%s</ol>\n  </nav>' % "".join(
+        '<li><a href="#%s">%s</a></li>' % (slug_of(h), html.escape(h.strip(), quote=False)) for h in heads)
+
+
+def cards(rows, lead=False):
+    """Links to guides, [(slug, meta)]; with lead the first one is the large card."""
+    return '<ul class="gcs">\n%s\n  </ul>' % "\n".join(
+        '    <li class="gc%s"><a href="/guides/%s"><strong>%s</strong><em>%s</em></a></li>' % (
+            " first" if lead and i == 0 else "", s, html.escape(m["title"], quote=False),
+            html.escape(m["description"], quote=False)) for i, (s, m) in enumerate(rows))
+
+
+def game_page(plugin, body, guides):
+    """A game's page from its text: the first paragraph goes into the head, every "## " part becomes a section."""
+    parts = re.split(r"^## ", body, flags=re.M)
+    lead, _, rest = parts[0].strip().partition("\n\n")
+    out = ["<section>\n%s\n</section>" % render(rest)] if rest.strip() else []
+    for part in parts[1:]:
+        name, _, text = part.partition("\n")
+        name = name.strip()
+        if name == "Questions":
+            inner = '<div class="faq"><h2>Questions</h2>\n  <div>\n%s\n  </div></div>' % "\n".join(
+                "    <details%s><summary>%s</summary><p>%s</p></details>" % (" open" if i == 0 else "", inline(q), inline(a))
+                for i, (q, a) in enumerate(questions(body)))
+        else:
+            made = render(text, blocks={"achievements": lambda: achievement_list(plugin), "guides": lambda: cards(guides, True)})
+            inner = "<h2>%s</h2>\n%s" % (inline(name), made.replace("<ul>", '<ul class="does">', 1))
+        out.append('<section id="%s">\n  %s\n</section>' % (slug_of(name), inner))
+    return lead, '<div class="wrap body">\n%s\n</div>' % "\n".join(out)
 
 
 def game_of(slug):
@@ -262,7 +316,7 @@ def render(md, steps=False, blocks=None):
             out.append("  " + blocks[ln[2:].strip()]().lstrip())
             i += 1
         elif ln.startswith("## "):
-            out.append("  <h2>%s</h2>" % inline(ln[3:].strip()))
+            out.append('  <h2 id="%s">%s</h2>' % (slug_of(ln[3:].strip()), inline(ln[3:].strip())))
             i += 1
         elif ln.startswith("### "):
             out.append("  <h3>%s</h3>" % inline(ln[4:].strip()))
@@ -288,7 +342,8 @@ def render(md, steps=False, blocks=None):
                 items.append(re.sub(r"^(- |\d+\. )", "", lines[i]))
                 i += 1
             tag = "ol" if ordered else "ul"
-            attr = (' start="%d"' % first if ordered and first != 1 else "") + (' class="steps"' if ordered and steps else "")
+            attr = (' start="%d"' % first if ordered and first != 1 else "") + (
+                ' class="steps" style="counter-reset:s %d"' % (first - 1) if ordered and steps else "")
             out.append("  <%s%s>\n%s\n  </%s>" % (tag, attr, "\n".join("    <li>%s</li>" % inline(t) for t in items), tag))
         else:
             para = []
@@ -313,38 +368,46 @@ def load(path):
 
 
 # the ideas page: the list is filled in by site/ideas.js from /api/ideas
-IDEAS_BODY = """  <h1>Ideas</h1>
-  <p class="lead">Tell me what Retro Companion should do next, and vote for the ideas of others. The most wanted
-    ones are built first.</p>
-  <p class="status"><span id="who"></span>
-    <button type="button" class="linkish" id="sign-in">Sign in</button>
-    <button type="button" class="linkish" id="sign-out" hidden>Sign out</button></p>
-
-  <form id="gate" class="gate" hidden>
-    <h2 id="gate-title">Sign in</h2>
-    <p class="sub">The same account as in the program. One account has one vote on each idea.</p>
-    <div id="name-row" hidden><label for="name">Player name</label><input id="name" type="text" autocomplete="nickname" maxlength="24"></div>
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="email" required>
-    <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required minlength="8">
-    <div class="gate-row"><button class="btn" type="submit" id="gate-go">Sign in</button>
-      <button type="button" class="linkish" id="mode">Create an account</button></div>
-    <p class="status" id="gate-note" role="status"></p>
-  </form>
-
+IDEAS_BODY = """<div class="wrap body igrid">
   <div id="ideas" aria-live="polite"><p class="status">Loading the list</p></div>
 
-  <form id="send" class="gate send">
-    <h2>Suggest a feature</h2>
-    <p class="sub">One idea at a time. I read each one before it shows up for everyone.</p>
-    <label for="title">Title</label>
-    <input id="title" type="text" required minlength="6" maxlength="80">
-    <label for="text">What should it do, and why would it help?</label>
-    <textarea id="text" rows="4" maxlength="600"></textarea>
-    <button class="btn" type="submit">Send the idea</button>
-    <p class="status" id="send-note" role="status"></p>
-  </form>"""
+  <div class="iside">
+    <p class="card who status"><span id="who"></span>
+      <button type="button" class="linkish" id="sign-in">Sign in</button>
+      <button type="button" class="linkish" id="sign-out" hidden>Sign out</button></p>
+
+    <form id="gate" class="card gate" hidden>
+      <h2 id="gate-title">Sign in</h2>
+      <p class="sub">The same account as in the program. One account has one vote on each idea.</p>
+      <div id="name-row" hidden><label for="name">Player name</label><input id="name" type="text" autocomplete="nickname" maxlength="24"></div>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required minlength="8">
+      <div class="gate-row"><button class="btn small" type="submit" id="gate-go">Sign in</button>
+        <button type="button" class="linkish" id="mode">Create an account</button></div>
+      <p class="status" id="gate-note" role="status"></p>
+    </form>
+
+    <form id="send" class="card gate">
+      <h2>Suggest a feature or a game</h2>
+      <p class="sub">One idea at a time. I read each one before it shows up for everyone.</p>
+      <label for="title">Title</label>
+      <input id="title" type="text" required minlength="6" maxlength="80">
+      <label for="text">What should it do, and why would it help?</label>
+      <textarea id="text" rows="4" maxlength="600"></textarea>
+      <button class="btn small" type="submit">Send the idea</button>
+      <p class="status" id="send-note" role="status"></p>
+    </form>
+  </div>
+</div>"""
+
+
+def write(path, on, head, body, title, desc, url, ogtype="website", ld="", scripts="", kind="", art=""):
+    page = PAGE.format(title=title, desc=desc, url=BASE + url, base=BASE, ogtype=ogtype, ld=ld, scripts=scripts, kind=kind, art=art,
+                       top=header(on), footer=FOOTER, head=head, body=body)
+    with open(os.path.join(ROOT, "site", path), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(page)
 
 
 def main():
@@ -369,70 +432,57 @@ def main():
     for slug, meta, body in arts:
         game = game_of(slug)
         gname = games[game][0]["name"]
-        others = "".join('    <li><a href="/guides/%s">%s</a></li>\n' % (s, html.escape(m["title"], quote=False))
-                         for s, m, _ in arts if s != slug and game_of(s) == game)
-        page = PAGE.format(
-            title=esc(meta["title"]), desc=esc(meta["description"]), url="%s/guides/%s" % (BASE, slug), base=BASE,
-            ogtype="article", nav=NAV, scripts=scripts,
-            ld=ld({"@graph": [
-                {"@type": "Article", "headline": meta["title"], "description": meta["description"], "datePublished": meta["date"],
-                 "image": BASE + "/img/share.png", "mainEntityOfPage": "%s/guides/%s" % (BASE, slug),
-                 "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": {"@type": "VideoGame", "name": gname}},
-                crumbs(("Guides", "/guides"), (gname, "/games/" + game), (meta["title"], "/guides/" + slug))]}),
-            body='  <p class="crumb"><a href="/guides">Guides</a> · <a href="/games/%s">%s</a></p>\n  <h1>%s</h1>\n%s\n'
-                 '  <h2>More %s guides</h2>\n  <ul class="more">\n%s  </ul>'
-                 % (game, gname, html.escape(meta["title"], quote=False), render(body, steps=slug.endswith("walkthrough")), gname, others))
-        with open(os.path.join(ROOT, "site", "guides", slug + ".html"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(page)
-    row = lambda i, s, m: ('  <a class="guide%s" href="/guides/%s"><span class="mono">%02d</span><span><strong>%s</strong>'
-                           '<em>%s</em></span></a>') % (" first" if i == 0 else "", s, i + 1,
-                                                         html.escape(m["title"], quote=False), html.escape(m["description"], quote=False))
+        others = [(s, m) for s, m, _ in arts if s != slug and game_of(s) == game]
+        more = '\n  <h2 id="more">More %s guides</h2>\n  %s' % (gname, cards(others)) if others else ""
+        write("guides/%s.html" % slug, "/guides",
+              '    <p class="crumb"><a href="/guides">Guides</a><i>/</i><a href="/games/%s">%s</a></p>\n    <h1>%s</h1>\n    <p class="lead">%s</p>'
+              % (game, gname, html.escape(meta["title"], quote=False), html.escape(meta["description"], quote=False)),
+              '<div class="wrap reading">\n  %s\n  <article class="article">\n%s%s\n  </article>\n</div>'
+              % (contents(body), render(body, steps=slug.endswith("walkthrough")), more),
+              esc(meta["title"]), esc(meta["description"]), "/guides/" + slug, ogtype="article", scripts=scripts,
+              ld=ld({"@graph": [
+                  {"@type": "Article", "headline": meta["title"], "description": meta["description"], "datePublished": meta["date"],
+                   "image": BASE + "/img/share.png", "mainEntityOfPage": "%s/guides/%s" % (BASE, slug),
+                   "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": {"@type": "VideoGame", "name": gname}},
+                  crumbs(("Guides", "/guides"), (gname, "/games/" + game), (meta["title"], "/guides/" + slug))]}))
     of = lambda game: [(s, m) for s, m, _ in arts if game_of(s) == game]
-    listing = "\n".join('  <h2><a href="/games/%s">%s</a></h2>\n  <div class="guide-list">\n%s\n  </div>' % (
-        g, games[g][0]["name"], "\n".join(row(i, s, m) for i, (s, m) in enumerate(of(g)))) for g in games if of(g))
+    listing = "\n".join(
+        '<section class="gsec">\n  <a class="gcard" href="/games/%s" style="--map:url(%s)"><span><strong>%s</strong><small>%s, %s</small></span></a>\n  %s\n</section>'
+        % (g, ART[g], html.escape(games[g][0]["name"]), plugins[games[g][0]["game"]].system, plugins[games[g][0]["game"]].year, cards(of(g), True))
+        for g in games if of(g))
     names = " and ".join(games[g][0]["name"] for g in games)
     desc = "Guides for %s on the NES: walkthroughs, hidden items, level charts, shop prices and the rules read from the games' code." % names
-    page = PAGE.format(title=esc(names) + " guides · Retro Companion", desc=esc(desc), url=BASE + "/guides", base=BASE,
-                       ogtype="website", nav=NAV, scripts="", ld="",
-                       body='  <h1>Guides</h1>\n  <p class="lead">Written for the games Retro Companion supports. '
-                            'The facts come from the games themselves.</p>\n' + listing)
-    with open(os.path.join(ROOT, "site", "guides.html"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(page)
+    write("guides.html", "/guides", '    <h1>Guides</h1>\n    <p class="lead">Walkthroughs, hidden items, prices and the rules under the hood. '
+          'The facts come from the games themselves.</p>', '<div class="wrap body">\n%s\n</div>' % listing,
+          esc(names) + " guides · Retro Companion", esc(desc), "/guides")
     # one page for each game: what the overlay does in it, its achievements and the usual questions
     for slug, (meta, body) in games.items():
         plugin = plugins[meta["game"]]
-        blocks = {"achievements": lambda p=plugin: achievement_list(p),
-                  "guides": lambda g=slug: '<ul class="more">\n%s  </ul>' % "".join(
-                      '    <li><a href="/guides/%s">%s</a></li>\n' % (s, html.escape(m["title"], quote=False)) for s, m in of(g))}
-        faq = questions(body)
-        page = PAGE.format(
-            title=esc(meta["title"]), desc=esc(meta["description"]), url="%s/games/%s" % (BASE, slug), base=BASE,
-            ogtype="website", nav=NAV, scripts="",
-            ld=ld({"@graph": [
-                {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
-                                                    for q, a in faq]},
-                crumbs(("Games", "/#games"), (meta["name"], "/games/" + slug))]}),
-            body='  <p class="crumb"><a href="/#games">Games</a> · %s · %s</p>\n  <h1>%s</h1>\n%s\n'
-                 '  <p class="get"><a class="btn" href="/api/download" rel="noopener">Download on GitHub</a> '
-                 '<span class="meta">Windows · free</span></p>' % (
-                     plugin.system, plugin.year, html.escape(meta["name"]), render(body, blocks=blocks)))
-        with open(os.path.join(ROOT, "site", "games", slug + ".html"), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(page)
+        lead, made = game_page(plugin, body, of(slug))
+        figs = [(len(plugin.steps), "walkthrough steps"), (len(plugin.achievements), "achievements"), (len(of(slug)), "guides" if len(of(slug)) > 1 else "guide")]
+        write("games/%s.html" % slug, "/#games",
+              '    <p class="crumb"><a href="/#games">Games</a><i>/</i>%s, %s</p>\n    <h1>%s</h1>\n    <p class="lead">%s</p>\n    <dl class="figs">%s</dl>\n'
+              '    <p class="get"><a class="btn" href="/api/download" rel="noopener">Download on GitHub</a> <span class="meta">Free, for Windows</span></p>'
+              % (plugin.system, plugin.year, html.escape(meta["name"]), inline(" ".join(lead.split())),
+                 "".join("<div><dt>%s</dt><dd>%d</dd></div>" % (name, n) for n, name in figs)),
+              made, esc(meta["title"]), esc(meta["description"]), "/games/" + slug, kind=" game",
+              art='\n  <div class="gmap" style="--map:url(%s)"></div>' % ART[slug],
+              ld=ld({"@graph": [
+                  {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
+                                                      for q, a in questions(body)]},
+                  crumbs(("Games", "/#games"), (meta["name"], "/games/" + slug))]}))
     # what is new: the same list the program shows (companion/news.py)
     from companion.news import NEWS
     parts = []
     for n in NEWS:
         y, mo, d = n["date"].split("-")
-        parts.append('  <section class="news">\n    <p class="mono"><time datetime="%s">%d %s %s</time></p>\n    <h2>%s</h2>\n    <ul>\n%s    </ul>\n  </section>'
-                     % (n["date"], int(d), MONTHS[int(mo) - 1], y, html.escape(n["title"], quote=False),
+        parts.append('  <section class="news%s">\n    <p><time datetime="%s">%d %s %s</time></p>\n    <div>\n    <h2>%s</h2>\n    <ul>\n%s    </ul>\n    </div>\n  </section>'
+                     % (" up" if parts else " new", n["date"], int(d), MONTHS[int(mo) - 1], y, html.escape(n["title"], quote=False),
                         "".join("      <li>%s</li>\n" % html.escape(it, quote=False) for it in n["items"])))
     desc = "What is new in Retro Companion and on its website, with dates: new versions of the program, guides and features."
-    page = PAGE.format(title="What's new · Retro Companion", desc=esc(desc), url=BASE + "/news", base=BASE,
-                       ogtype="website", nav=NAV, scripts="", ld="",
-                       body='  <h1>What\'s new</h1>\n  <p class="lead">New things in the program and on this site, newest first. '
-                            'The program shows the same list in its library window. <a href="/feed.xml">RSS feed</a></p>\n' + "\n".join(parts))
-    with open(os.path.join(ROOT, "site", "news.html"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(page)
+    write("news.html", "/news", '    <h1>What\'s new</h1>\n    <p class="lead">New things in the program and on this site. '
+          'The program shows the same list in its library window, and there is an <a class="ext" href="/feed.xml">RSS feed</a>.</p>',
+          '<div class="wrap body"><div class="log">\n%s\n</div></div>' % "\n".join(parts), "What's new · Retro Companion", esc(desc), "/news")
     entry = lambda n: ("  <item>\n    <title>%s</title>\n    <link>%s/news</link>\n    <guid isPermaLink=\"false\">%s %s</guid>\n"
                        "    <pubDate>%s</pubDate>\n    <description>%s</description>\n  </item>\n") % (
         html.escape(n["title"]), BASE, n["date"], html.escape(n["title"]), rss_date(n["date"]),
@@ -441,13 +491,19 @@ def main():
         fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n'
                  '  <title>What\'s new in Retro Companion</title>\n  <link>%s/news</link>\n'
                  '  <atom:link href="%s/feed.xml" rel="self" type="application/rss+xml"/>\n'
-                 '  <description>New versions of the free walkthrough overlay for RetroArch, new games and new guides</description>\n'
+                 '  <description>New versions of Retro Companion, the free library for old games, with new games and new guides</description>\n'
                  '  <language>en</language>\n%s</channel>\n</rss>\n' % (BASE, BASE, "".join(entry(n) for n in NEWS)))
     desc = "Suggest a feature for Retro Companion and vote on the ideas of other players. The most wanted ones are built first."
-    page = PAGE.format(title="Ideas · Retro Companion", desc=esc(desc), url=BASE + "/ideas", base=BASE,
-                       ogtype="website", nav=NAV, scripts='\n<script src="/ideas.js" defer></script>', ld="", body=IDEAS_BODY)
-    with open(os.path.join(ROOT, "site", "ideas.html"), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(page)
+    write("ideas.html", "/ideas", '    <h1>Ideas</h1>\n    <p class="lead">Tell me what Retro Companion should do next, or which game it should learn, '
+          'and vote for the ideas of others. The most wanted ones are built first.</p>', IDEAS_BODY,
+          "Ideas · Retro Companion", esc(desc), "/ideas", scripts='\n<script src="/ideas.js" defer></script>')
+    for name, on in HAND.items():           # one header and one footer for the hand-written pages too
+        path = os.path.join(ROOT, "site", name)
+        text = open(path, encoding="utf-8").read().replace("\r\n", "\n")
+        text = re.sub(r'<a class="skip".*?</header>', lambda m: header(on), text, count=1, flags=re.S)
+        text = re.sub(r'(?<=<!-- footer -->\n).*?(?=\n<!-- /footer -->)', lambda m: FOOTER, text, count=1, flags=re.S)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
     urls = ["/"] + ["/games/" + g for g in games] + ["/guides"] + ["/guides/" + s for s, _, _ in arts] + ["/news", "/ideas", "/support", "/privacy"]
     with open(os.path.join(ROOT, "site", "sitemap.xml"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'

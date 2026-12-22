@@ -105,21 +105,26 @@ PLAYER_PAGE = """<!doctype html>
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a href="/guides">Guides</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a class="on" href="/#board">Players</a><a href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-<main class="doc player">
-  <p class="crumb"><a href="/#leaderboard">Leaderboard</a> · Player</p>
+<main id="main" class="doc player">
+  <p class="crumb"><a href="/#board">Players</a><i>/</i>Player</p>
   <h1>{name}</h1>
   <p class="lead">{lead}</p>
 {body}
-  <p class="status">A player's page, made by <a class="ext" href="/">Retro Companion</a>, the free walkthrough overlay for RetroArch.</p>
+  <p class="status">A player's page, made by <a class="ext" href="/">Retro Companion</a>, the free library for old games.</p>
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.</p>
-  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/privacy">Privacy</a></p>
-</footer>
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
+<script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
 </body>
 </html>
@@ -465,7 +470,7 @@ class Service:
             gid, _, aid = str(key).partition(":")
             info = self.cat["games"].get(gid, {})
             if aid in info.get("ach", {}) and aid in (games.get(gid, {}).get("ach") or {}):
-                shown.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %s, %d points</em></li>' % (
+                shown.append('    <li><span class="cup %s"></span><strong>%s</strong><em>%s · %s, %d&nbsp;points</em></li>' % (
                     grade(info["ach"][aid]), esc(info.get("names", {}).get(aid, aid)), esc(info["title"]),
                     grade(info["ach"][aid]), info["ach"][aid]))
         if shown:

@@ -9,10 +9,10 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/">Site</a><a href="#" id="out" hidden>Sign out</a></nav>
-</header>
+<header class="top"><div class="wrap">
+  <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+  <nav aria-label="Main"><a href="/">Site</a><a href="#" id="out" hidden>Sign out</a></nav>
+</div></header>
 
 <main class="admin">
   <form id="gate" class="gate">
@@ -29,41 +29,41 @@
       <p class="sub" id="stamp"></p>
     </div>
 
-    <table class="tiles">
+    <div class="table"><table class="tiles">
       <thead><tr><th></th><th class="num">Today</th><th class="num">7 days</th><th class="num">30 days</th><th class="num">All time</th></tr></thead>
       <tbody id="tiles"></tbody>
-    </table>
+    </table></div>
 
     <section>
       <h2>Where visitors came from</h2>
       <p class="sub">Page views in the last 30 days. "direct" means a typed address, a bookmark or an app that hides the source.
         A link such as retro.dieergames.hu/?ref=reddit shows up here as "reddit".</p>
-      <table><thead><tr><th>Source</th><th class="num">Views</th><th class="bar-col"></th></tr></thead><tbody id="sources"></tbody></table>
+      <div class="table"><table><thead><tr><th>Source</th><th class="num">Views</th><th class="bar-col"></th></tr></thead><tbody id="sources"></tbody></table></div>
     </section>
 
     <section>
       <h2>Pages</h2>
       <p class="sub">Page views in the last 30 days.</p>
-      <table><thead><tr><th>Page</th><th class="num">Views</th><th class="bar-col"></th></tr></thead><tbody id="pages"></tbody></table>
+      <div class="table"><table><thead><tr><th>Page</th><th class="num">Views</th><th class="bar-col"></th></tr></thead><tbody id="pages"></tbody></table></div>
     </section>
 
     <section>
       <h2>Accounts</h2>
-      <table><tbody id="accounts"></tbody></table>
+      <div class="table"><table><tbody id="accounts"></tbody></table></div>
     </section>
 
     <section>
       <h2>Ideas</h2>
       <p class="sub" id="ideas-note">A new idea shows for everyone once its status is open.</p>
-      <table class="idea-admin"><thead><tr><th>Idea</th><th class="num">Votes</th><th>Status</th><th>Answer</th></tr></thead>
-        <tbody id="idea-rows"></tbody></table>
+      <div class="table"><table class="idea-admin"><thead><tr><th>Idea</th><th class="num">Votes</th><th>Status</th><th>Answer</th></tr></thead>
+        <tbody id="idea-rows"></tbody></table></div>
     </section>
 
     <section>
       <h2>Day by day</h2>
       <p class="sub">Days are counted in UTC. A visitor counts once a day, a download once per visitor a day.</p>
-      <table class="compact"><thead><tr><th>Day</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Downloads</th><th class="bar-col"></th></tr></thead>
-        <tbody id="days"></tbody></table>
+      <div class="table"><table class="compact"><thead><tr><th>Day</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Downloads</th><th class="bar-col"></th></tr></thead>
+        <tbody id="days"></tbody></table></div>
       <div class="pager">
         <button type="button" class="btn quiet" id="newer">Newer</button>
         <button type="button" class="btn quiet" id="older">Older</button>

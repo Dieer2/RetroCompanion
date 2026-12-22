@@ -21,38 +21,54 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Article", "headline": "Twelve things the code of Dragon Warrior says about how the game works", "description": "What happens when you die, why level 30 stops at 65,535, how damage is worked out, what every spell and item does in numbers, and other rules of Dragon Warrior read from the game's own code.", "datePublished": "2026-11-13", "image": "https://retro.dieergames.hu/img/share.png", "mainEntityOfPage": "https://retro.dieergames.hu/guides/dragon-warrior-game-code-facts", "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": {"@type": "VideoGame", "name": "Dragon Warrior"}}, {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Guides", "item": "https://retro.dieergames.hu/guides"}, {"@type": "ListItem", "position": 2, "name": "Dragon Warrior", "item": "https://retro.dieergames.hu/games/dragon-warrior"}, {"@type": "ListItem", "position": 3, "name": "Twelve things the code of Dragon Warrior says about how the game works", "item": "https://retro.dieergames.hu/guides/dragon-warrior-game-code-facts"}]}]}</script>
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a class="on" href="/guides">Guides</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/#board">Players</a><a href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-<main class="doc article">
-  <p class="crumb"><a href="/guides">Guides</a> · <a href="/games/dragon-warrior">Dragon Warrior</a></p>
-  <h1>Twelve things the code of Dragon Warrior says about how the game works</h1>
+<main id="main">
+<div class="head">
+  <div class="wrap">
+    <p class="crumb"><a href="/guides">Guides</a><i>/</i><a href="/games/dragon-warrior">Dragon Warrior</a></p>
+    <h1>Twelve things the code of Dragon Warrior says about how the game works</h1>
+    <p class="lead">What happens when you die, why level 30 stops at 65,535, how damage is worked out, what every spell and item does in numbers, and other rules of Dragon Warrior read from the game's own code.</p>
+  </div>
+  <div class="horizon"></div>
+</div>
+<div class="wrap reading">
+  <nav class="toc" aria-label="In this guide">
+    <p>In this guide</p>
+    <ol><li><a href="#1-dying-costs-half-your-gold-and-the-princess">1. Dying costs half your gold, and the princess</a></li><li><a href="#2-level-30-is-a-limit-of-the-memory">2. Level 30 is a limit of the memory</a></li><li><a href="#3-a-won-fight-gives-exactly-the-listed-experience">3. A won fight gives exactly the listed experience</a></li><li><a href="#4-the-dragonlord-is-worth-nothing">4. The Dragonlord is worth nothing</a></li><li><a href="#5-there-are-40-enemies-and-37-of-them-roam">5. There are 40 enemies, and 37 of them roam</a></li><li><a href="#6-keys-and-herbs-stop-at-six">6. Keys and Herbs stop at six</a></li><li><a href="#7-hidden-items-are-plain-coordinate-checks">7. Hidden items are plain coordinate checks</a></li><li><a href="#8-how-damage-is-worked-out">8. How damage is worked out</a></li><li><a href="#9-spells-and-herbs-are-a-fixed-number-plus-a-small-roll">9. Spells and Herbs are a fixed number plus a small roll</a></li><li><a href="#10-light-and-repel-count-your-steps">10. Light and REPEL count your steps</a></li><li><a href="#11-what-the-two-best-armors-do">11. What the two best armors do</a></li><li><a href="#12-the-fighter-s-ring-sets-a-flag-that-nothing-uses">12. The Fighter's Ring sets a flag that nothing uses</a></li><li><a href="#one-more-for-map-makers">One more, for map makers</a></li><li><a href="#sources">Sources</a></li></ol>
+  </nav>
+  <article class="article">
   <p>Retro Companion follows a game by reading its memory. To build that for Dragon Warrior, the game's code had to be read first. Some of what it says settles old questions that guides answer in different ways. Everything below is from Dragon Warrior (USA) on the NES. Addresses are given for readers who want to check them.</p>
-  <h2>1. Dying costs half your gold, and the princess</h2>
+  <h2 id="1-dying-costs-half-your-gold-and-the-princess">1. Dying costs half your gold, and the princess</h2>
   <p>The routine that runs when your hit points reach zero is at <span class="mono">$EDBB</span>. It does two things to your save. It halves your gold. It also clears the flag that says you are carrying Princess Gwaelin, so if you die on the way back to the castle with her, you are no longer carrying her. Your experience, items and equipment are left alone.</p>
   <p>This is why spending gold before a hard fight is always right. What you turned into a sword cannot be halved.</p>
-  <h2>2. Level 30 is a limit of the memory</h2>
+  <h2 id="2-level-30-is-a-limit-of-the-memory">2. Level 30 is a limit of the memory</h2>
   <p>Your experience is kept in two bytes, at addresses <span class="mono">$BA</span> and <span class="mono">$BB</span>. Two bytes can hold numbers up to 65,535. The level table at <span class="mono">$F34B</span> has 30 entries, and the last one is exactly 65,535. The designers set the top level at the largest number the counter can hold.</p>
-  <h2>3. A won fight gives exactly the listed experience</h2>
+  <h2 id="3-a-won-fight-gives-exactly-the-listed-experience">3. A won fight gives exactly the listed experience</h2>
   <p>When a battle starts, the game copies the enemy's stats to address <span class="mono">$0100</span>. One of those bytes is the experience it is worth. When you win, that number is added to your total with nothing added or taken away.</p>
   <p>The overlay uses this to count kills. If your experience rises by exactly the amount stored for the current enemy, that enemy was beaten.</p>
-  <h2>4. The Dragonlord is worth nothing</h2>
+  <h2 id="4-the-dragonlord-is-worth-nothing">4. The Dragonlord is worth nothing</h2>
   <p>Both forms of the Dragonlord have zero in the experience and gold fields. The game marks his defeat with a story flag instead. Three of these flags matter for the story: one for the Green Dragon that guards the princess, one for the Golem at Cantlin and one for the Dragonlord's true form. They are set between <span class="mono">$E95C</span> and <span class="mono">$E9E6</span>.</p>
-  <h2>5. There are 40 enemies, and 37 of them roam</h2>
+  <h2 id="5-there-are-40-enemies-and-37-of-them-roam">5. There are 40 enemies, and 37 of them roam</h2>
   <p>The enemy table has 40 entries. Thirty-seven appear in the random encounter groups. The Golem is the 38th and is met only once, at the gate of Cantlin. Outside the 37 it is the only enemy that gives experience, and it gives little: 5. The last two entries are the two forms of the Dragonlord.</p>
   <p>The Green Dragon and the Axe Knight you meet at fixed places are ordinary entries from the 37. The Axe Knight in Hauksness comes back if you step off his tile and on again.</p>
-  <h2>6. Keys and Herbs stop at six</h2>
+  <h2 id="6-keys-and-herbs-stop-at-six">6. Keys and Herbs stop at six</h2>
   <p>The code compares your count with six before it adds a Magic Key or an Herb. The checks are at <span class="mono">$D7FB</span> and <span class="mono">$D6E7</span>. There is no way to carry a seventh.</p>
-  <h2>7. Hidden items are plain coordinate checks</h2>
+  <h2 id="7-hidden-items-are-plain-coordinate-checks">7. Hidden items are plain coordinate checks</h2>
   <p>When you use SEARCH, the game compares the map you are on and your position with a short list. Kol at <span class="mono">(9, 6)</span> gives the Fairy Flute. Hauksness at <span class="mono">(18, 12)</span> gives Erdrick's Armor. The world map at <span class="mono">(83, 113)</span> gives Erdrick's Token. In Charlock, <span class="mono">(10, 1)</span> opens the hidden stairs. The Rainbow Drop works the same way: it does something only at <span class="mono">(65, 49)</span> on the world map.</p>
   <p>Nothing about these tiles is stored in the map itself. That is why they look like any other tile.</p>
-  <h2>8. How damage is worked out</h2>
+  <h2 id="8-how-damage-is-worked-out">8. How damage is worked out</h2>
   <p>Your attack power minus half of the enemy's defense gives a base number. A hit does between a quarter and a half of that base. If the base is below two, the hit does zero or one.</p>
   <p>Enemy hits use the same idea with your defense, but with a floor. If your defense is high enough to push the base under about half of the enemy's attack power, the game stops using the base and rolls a small number instead. So no amount of armor brings an enemy's hits down to nothing.</p>
   <p>For example, with attack power 40 against a Skeleton, whose defense is 22, the base is 40 minus 11, which is 29. Your hits do 7 to 14.</p>
   <div class="tool" data-tool="damage"><div class="fields"><div><label for="d-atk">Your attack power</label><input id="d-atk" type="number" inputmode="numeric" min="0" max="255" placeholder="40"></div><div><label for="d-edef">Enemy defense</label><input id="d-edef" type="number" inputmode="numeric" min="0" max="255" placeholder="22"></div><div><label for="d-eatk">Enemy attack power</label><input id="d-eatk" type="number" inputmode="numeric" min="0" max="255" placeholder="28"></div><div><label for="d-def">Your defense power</label><input id="d-def" type="number" inputmode="numeric" min="0" max="255" placeholder="36"></div></div><p class="out" id="dmg-out" aria-live="polite">Fill in the four numbers. The example in the text uses 40 and 22</p></div>
-  <h2>9. Spells and Herbs are a fixed number plus a small roll</h2>
+  <h2 id="9-spells-and-herbs-are-a-fixed-number-plus-a-small-roll">9. Spells and Herbs are a fixed number plus a small roll</h2>
   <p>HEAL takes a random number from 0 to 7 and adds 10. That is the whole spell, at <span class="mono">$DBB8</span>. The others are built the same way.</p>
   <div class="table"><table>
     <thead><tr><th>What</th><th class="num">Lowest</th><th class="num">Highest</th></tr></thead>
@@ -71,37 +87,38 @@
     </tbody>
   </table></div>
   <p>An Herb restores more than HEAL does, 23 at worst against 17 at best. The enemy versions of HURT and HURTMORE are weaker than yours. The enemy's HEAL is stronger than yours, and its HEALMORE is the same.</p>
-  <h2>10. Light and REPEL count your steps</h2>
+  <h2 id="10-light-and-repel-count-your-steps">10. Light and REPEL count your steps</h2>
   <p>A Torch sets the lit area to 3 by 3 tiles, at <span class="mono">$DD47</span>, and it stays that way until you leave the cave. RADIANT raises it to 7 by 7 and starts a counter of 80 steps. When the counter runs out, the lit area loses two tiles in each direction and the counter starts again at 60. So RADIANT gives 80 steps at 7 by 7, then 60 at 5 by 5, then 60 at 3 by 3. After that only your own tile is lit.</p>
   <p>REPEL and Fairy Water share one counter. REPEL sets it to 255 and Fairy Water to 254, and every step takes 2 off. Both last 127 steps. The odd and the even start let the game tell them apart when the counter ends, so it can print the right message.</p>
   <p>Wings do not work inside a cave. The check is at <span class="mono">$DD73</span>.</p>
-  <h2>11. What the two best armors do</h2>
+  <h2 id="11-what-the-two-best-armors-do">11. What the two best armors do</h2>
   <p>Magic Armor has the same defense as Full Plate. Its extra is a step counter: on every fourth step you get one hit point back, at <span class="mono">$CD06</span>. Erdrick's Armor gives one back on every step.</p>
   <p>A swamp tile costs 2 hit points and a barrier tile 15. In Erdrick's Armor both cost nothing. Magic Armor does not help here.</p>
   <p>When an enemy casts HURT or HURTMORE at you, the game checks your armor at <span class="mono">$EC36</span>. In Erdrick's Armor or Magic Armor it divides the damage by three, drops the remainder and doubles the result, so you take about two thirds. Fire breath gets the same cut at <span class="mono">$ECFC</span>, but in Erdrick's Armor only.</p>
   <p>An enemy's STOPSPELL works one time in two. Against Erdrick's Armor it never works.</p>
-  <h2>12. The Fighter's Ring sets a flag that nothing uses</h2>
+  <h2 id="12-the-fighter-s-ring-sets-a-flag-that-nothing-uses">12. The Fighter's Ring sets a flag that nothing uses</h2>
   <p>Putting on the Fighter's Ring sets one bit at address <span class="mono">$CF</span>, at <span class="mono">$DFD1</span>. In the whole cartridge that bit is read in one other place, at <span class="mono">$D2BF</span>: the dialog of a townsman who remarks on the ring. The routine that works out your attack power takes your strength and the weapon table and never looks at it.</p>
   <p>The Dragon's Scale is the opposite case. It also sets a bit at <span class="mono">$CF</span>, and the routine at <span class="mono">$F0FE</span> that works out your defense adds 2 when that bit is set.</p>
   <p>The two cursed items set bits there as well. While either is set, a game you load starts you with 1 hit point, at <span class="mono">$CB6B</span>.</p>
-  <h2>One more, for map makers</h2>
+  <h2 id="one-more-for-map-makers">One more, for map makers</h2>
   <p>The maps are packed two ways. Maps with a number below 12 use four bits for each tile. Maps from 12 up use three bits. The dungeon tile set starts only at map 15, so the cellar of Tantegel and the two shrines, maps 12 to 14, are three-bit maps drawn with the town tiles.</p>
-  <h2>Sources</h2>
+  <h2 id="sources">Sources</h2>
   <p>The addresses refer to the code of Dragon Warrior (USA), first release. The memory locations agree with the public RAM map of the game's disassembly by nmikstas. The routines for spells, items and armor were found with the same disassembly, and their bytes were then read from the cartridge. The enemy numbers were read from the cartridge. <a href="/">Retro Companion</a> uses these same rules to show enemy stats and your damage range during a fight.</p>
-  <h2>More Dragon Warrior guides</h2>
-  <ul class="more">
-    <li><a href="/guides/dragon-warrior-walkthrough">Dragon Warrior walkthrough: the whole game in 32 steps</a></li>
-    <li><a href="/guides/dragon-warrior-hidden-items">Where the hidden items are in Dragon Warrior</a></li>
-    <li><a href="/guides/dragon-warrior-levels-spells">Dragon Warrior level chart: experience for all 30 levels and every spell</a></li>
-    <li><a href="/guides/dragon-warrior-shops-prices">Dragon Warrior shops: every price, town by town</a></li>
-    <li><a href="/guides/dragon-warrior-history">From Dragon Quest to Dragon Warrior: how the game reached America</a></li>
+  <h2 id="more">More Dragon Warrior guides</h2>
+  <ul class="gcs">
+    <li class="gc"><a href="/guides/dragon-warrior-walkthrough"><strong>Dragon Warrior walkthrough: the whole game in 32 steps</strong><em>A short route through Dragon Warrior on the NES, from the throne room to the Dragonlord, with the level to reach before each part.</em></a></li>
+    <li class="gc"><a href="/guides/dragon-warrior-hidden-items"><strong>Where the hidden items are in Dragon Warrior</strong><em>The exact tiles for the Fairy Flute, Erdrick's Armor, Erdrick's Token and the hidden stairs in Charlock, read from the game's own code.</em></a></li>
+    <li class="gc"><a href="/guides/dragon-warrior-levels-spells"><strong>Dragon Warrior level chart: experience for all 30 levels and every spell</strong><em>The full experience table of Dragon Warrior on the NES, the level at which each of the ten spells is learned, their magic cost, and what level to reach before each part of the game.</em></a></li>
+    <li class="gc"><a href="/guides/dragon-warrior-shops-prices"><strong>Dragon Warrior shops: every price, town by town</strong><em>What each shop in Dragon Warrior sells and for how much, where to buy Magic Keys cheapest, what the inns cost, and what to buy in which order.</em></a></li>
+    <li class="gc"><a href="/guides/dragon-warrior-history"><strong>From Dragon Quest to Dragon Warrior: how the game reached America</strong><em>Dragon Quest came out in Japan in 1986 and in North America three years later under another name. What changed on the way, and why Nintendo gave the game away.</em></a></li>
   </ul>
+  </article>
+</div>
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs.</p>
-  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/news">What's new</a> · <a href="/ideas">Ideas</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a></p>
-</footer>
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
 <script type="application/json" id="rc-data">{"xp":[0,7,23,47,110,220,450,800,1300,2000,2900,4000,5500,7500,10000,13000,16000,19000,22000,26000,30000,34000,38000,42000,46000,50000,54000,58000,62000,65535],"spells":{"3":"HEAL","4":"HURT","7":"SLEEP","9":"RADIANT","10":"STOPSPELL","12":"OUTSIDE","13":"RETURN","15":"REPEL","17":"HEALMORE","19":"HURTMORE"},"cost":{"HEAL":4,"HURT":2,"SLEEP":2,"RADIANT":3,"STOPSPELL":2,"OUTSIDE":6,"RETURN":8,"REPEL":2,"HEALMORE":10,"HURTMORE":5},"token":[83,113],"home":[43,43]}</script>
 <script src="/guides.js" defer></script>
 <script src="/motion.js" defer></script>

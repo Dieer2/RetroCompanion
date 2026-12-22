@@ -19,17 +19,31 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a href="/guides">Guides</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/#board">Players</a><a href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-<main class="doc">
-  <h1>Privacy</h1>
-  <p>The app works without an account, and then nothing about you or your games leaves your computer. This page is
+<main id="main">
+<div class="head">
+  <div class="wrap">
+    <h1>Privacy</h1>
+    <p class="lead">The app works without an account, and then nothing about you or your games leaves your computer. This page is
     mostly about the optional account. It keeps your trophies when you play on another computer and puts you on
     the leaderboard.</p>
-
-  <h2>What the server keeps</h2>
+  </div>
+  <div class="horizon"></div>
+</div>
+<div class="wrap reading">
+  <nav class="toc" aria-label="On this page">
+    <p>On this page</p>
+    <ol><li><a href="#what-the-server-keeps">What the server keeps</a></li><li><a href="#what-is-public">What is public</a></li><li><a href="#ideas-and-votes">Ideas and votes</a></li><li><a href="#supporters">Supporters</a></li><li><a href="#addresses-and-logs">Addresses and logs</a></li><li><a href="#visit-counting">Visit counting</a></li><li><a href="#what-the-app-asks-for-when-it-starts">What the app asks for when it starts</a></li><li><a href="#updates">Updates</a></li><li><a href="#where">Where</a></li><li><a href="#how-long">How long</a></li><li><a href="#your-rights">Your rights</a></li><li><a href="#who-runs-it">Who runs it</a></li></ol>
+  </nav>
+  <article class="article">
+  <h2 id="what-the-server-keeps">What the server keeps</h2>
   <ul>
     <li>Your email address and player name</li>
     <li>Your password as a scrypt hash. The password itself is not stored</li>
@@ -39,7 +53,7 @@
   </ul>
   <p>Your settings stay on your computer. That includes where your ROMs are and your MobyGames key.</p>
 
-  <h2>What is public</h2>
+  <h2 id="what-is-public">What is public</h2>
   <p>The leaderboard shows your player name, points, level and trophy counts. It never shows your email address.</p>
   <p>You can also switch on a page of your own in the app's profile window. It is off until you do. The page
     shows your player name, level, points and trophy counts, the trophies you put in your showcase, your play time
@@ -49,63 +63,68 @@
   <p>The server also counts how many players have each achievement. It shows the share of players as a percentage,
     never names.</p>
 
-  <h2>Ideas and votes</h2>
+  <h2 id="ideas-and-votes">Ideas and votes</h2>
   <p>On the <a href="/ideas">ideas page</a> and in the app you can suggest a feature and vote. The server keeps
     the idea with your account, and which ideas you voted for. An idea is public once I have read it, with your
     player name next to it; votes show only as a number. When you sign in on the website, the sign-in token is
     kept in your browser until you sign out. Deleting the account removes your votes and your unpublished
     ideas; published ideas stay without your name.</p>
 
-  <h2>Supporters</h2>
+  <h2 id="supporters">Supporters</h2>
   <p>Payments happen on Ko-fi, under Ko-fi's own privacy policy. This server never sees your card details. If
     you support the project and tell me your player name, the server keeps your supporter tier with your
     account. Your player name and tier then show on the supporters list and the leaderboard. Write to me if
     you support the project but want to stay off the list.</p>
 
-  <h2>Addresses and logs</h2>
+  <h2 id="addresses-and-logs">Addresses and logs</h2>
   <p>The web server keeps no access log. To slow down password guessing, the server counts sign-in attempts
     per network address in memory for up to an hour. These counts are not saved anywhere.</p>
 
-  <h2>Visit counting</h2>
+  <h2 id="visit-counting">Visit counting</h2>
   <p>The site counts page views, downloads and the site a visitor came from, on this server only. It uses no
     cookie and no outside analytics service. Your network address is not stored. To tell a returning visitor
     from a new one on the same day, the server keeps a one-way fingerprint made from your address and browser
     name with a key that is replaced every day. The fingerprints are deleted when the day ends and never go into
     a backup. What stays is plain numbers per day.</p>
 
-  <h2>What the app asks for when it starts</h2>
+  <h2 id="what-the-app-asks-for-when-it-starts">What the app asks for when it starts</h2>
   <p>The app asks this server for the achievement counts. If box art is switched on, it fetches the cover of each
     game once from libretro's public collection on GitHub. Those servers see your network address for the request,
     as with any download. Nothing about you is sent with it. Box art can be switched off in the settings.</p>
   <p>The share picture is drawn on your computer and goes only where you paste it.</p>
 
-  <h2>Updates</h2>
+  <h2 id="updates">Updates</h2>
   <p>When it starts, the app asks GitHub whether there is a newer version, and downloads it from there if you
     choose to update. GitHub sees your network address for that request, as with any download; nothing about
     you or your games is sent. You can switch the check off in the app's settings.</p>
 
-  <h2>Where</h2>
+  <h2 id="where">Where</h2>
   <p>The server is a Hetzner machine in Helsinki, Finland. Password reset emails go out through Resend, which
     sees your email address for that one message.</p>
 
-  <h2>How long</h2>
+  <h2 id="how-long">How long</h2>
   <p>Your data stays until you delete the account. In the app, open Profile and click Delete account. The account
     and its data are removed from the server at once. Database backups roll over within 14 days, and Hetzner's
     own server backups within 7.</p>
 
-  <h2>Your rights</h2>
+  <h2 id="your-rights">Your rights</h2>
   <p>You can see your data in the app and delete it there. Your own copy is in the settings file on your computer.</p>
 
-  <h2>Who runs it</h2>
+  <h2 id="who-runs-it">Who runs it</h2>
   <p>Kemény Gergely E.V. (sole proprietor), 2363 Felsőpakony, Eötvös u. 28., Hungary. Tax number
     90271083-1-33, EU VAT number HU90271083, registration number 59429557. Write to
     <a href="mailto:gergely.kemeny@gmail.com">gergely.kemeny@gmail.com</a> or to this address with any question about
     your data. You can also complain to the Hungarian data protection authority (NAIH, naih.hu).</p>
+  </article>
+</div>
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.</p>
-  <p><a href="/">Home</a></p>
-</footer>
+<!-- footer -->
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
+<!-- /footer -->
+<script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
 </body>
 </html>

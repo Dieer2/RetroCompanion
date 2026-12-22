@@ -112,15 +112,19 @@
   // -- the walkthrough: tick steps off, kept on this device ------------------------------
   var lists = document.querySelectorAll("ol.steps");
   if (lists.length) {
-    var KEY = "rc-dw-steps", done = {};
+    var KEY = /dragon-warrior-walkthrough/.test(location.pathname) ? "rc-dw-steps" : "rc-steps" + location.pathname, done = {};   // one list for each game
     try { done = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
     var items = [], head = document.createElement("div");
     head.className = "tool progress";
-    head.innerHTML = '<p class="out" id="st-out"></p><div class="meter"><span id="st-bar"></span></div><button type="button" class="btn quiet" id="st-reset">Start over</button>';
-    lists[0].parentNode.insertBefore(head, lists[0].previousElementSibling);
+    head.innerHTML = '<p class="out" id="st-out"></p><div class="meter"><span id="st-bar"></span></div><div class="row"><button type="button" class="btn small" id="st-go">Go to your step</button><button type="button" class="btn quiet" id="st-reset">Start over</button></div>';
+    var side = document.querySelector(".toc");
+    side.insertBefore(head, side.firstChild);
     var paint = function () {
       var n = items.filter(function (it) { return it.box.checked; }).length;
       $("st-out").textContent = n ? n + " of " + items.length + " steps done" + (n === items.length ? ". The game is finished" : "") : "Tick a step when you finish it. Your place is kept on this device";
+      var here = false;
+      items.forEach(function (it) { var cur = !here && !it.box.checked; if (cur) here = true; it.li.classList.toggle("cur", cur && n > 0); });
+      $("st-go").hidden = $("st-reset").hidden = !n; if (n === items.length) $("st-go").hidden = true;
       $("st-bar").style.transform = "scaleX(" + (n / items.length).toFixed(3) + ")";
       try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {}
     };
@@ -129,12 +133,17 @@
       ol.querySelectorAll("li").forEach(function (li) {
         var num = n++, box = document.createElement("input"), label = document.createElement("label");
         box.type = "checkbox"; box.checked = !!done[num]; box.setAttribute("aria-label", "Step " + num + " done");
+        var no = document.createElement("span"); no.className = "no"; no.textContent = num; label.appendChild(no);
         while (li.firstChild) label.appendChild(li.firstChild);
         li.appendChild(box); li.appendChild(label); li.classList.toggle("done", box.checked);
         label.addEventListener("click", function () { box.click(); });
         box.addEventListener("change", function () { if (box.checked) done[num] = 1; else delete done[num]; li.classList.toggle("done", box.checked); paint(); });
         items.push({ box: box, li: li });
       });
+    });
+    $("st-go").addEventListener("click", function () {
+      var cur = document.querySelector("ol.steps li.cur");
+      if (cur) cur.scrollIntoView({ block: "center" });
     });
     $("st-reset").addEventListener("click", function () {
       done = {}; items.forEach(function (it) { it.box.checked = false; it.li.classList.remove("done"); }); paint();

@@ -20,15 +20,26 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a href="/guides">Guides</a><a class="on" href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/#board">Players</a><a href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-<main class="doc article">
-  <h1>What's new</h1>
-  <p class="lead">New things in the program and on this site, newest first. The program shows the same list in its library window. <a href="/feed.xml">RSS feed</a></p>
-  <section class="news">
-    <p class="mono"><time datetime="2026-12-21">21 December 2026</time></p>
+<main id="main">
+<div class="head">
+  <div class="wrap">
+    <h1>What's new</h1>
+    <p class="lead">New things in the program and on this site. The program shows the same list in its library window, and there is an <a class="ext" href="/feed.xml">RSS feed</a>.</p>
+  </div>
+  <div class="horizon"></div>
+</div>
+<div class="wrap body"><div class="log">
+  <section class="news new">
+    <p><time datetime="2026-12-21">21 December 2026</time></p>
+    <div>
     <h2>Version 0.15.1</h2>
     <ul>
       <li>Play now really puts the overlay beside the game. In 0.15 it opened over the game unless the layout had been chosen in the settings</li>
@@ -37,9 +48,11 @@
       <li>A game's page opens at the top, with Play in view, instead of jumping down to the current step</li>
       <li>The games in the list and the profile can be reached and opened with the keyboard</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-12-21">21 December 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-12-21">21 December 2026</time></p>
+    <div>
     <h2>Version 0.15</h2>
     <ul>
       <li>A new look for the whole program: the library is led by the pictures of your games, with tabs for the walkthrough, achievements and notes. The overlay and the full map were redrawn to match. Your progress, trophies and settings stay as they are</li>
@@ -50,9 +63,11 @@
       <li>The battle window no longer slips off the bottom of the overlay when the walkthrough text is long</li>
       <li>The program now needs Microsoft Edge WebView2, which Windows 11 has and Windows 10 usually has. If it is missing, the program says so and shows where to get it</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-12-16">16 December 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-12-16">16 December 2026</time></p>
+    <div>
     <h2>Version 0.14</h2>
     <ul>
       <li>The second game is here: Dragon Warrior II. A walkthrough of 56 steps, 58 achievements, and the route to the next goal on every map, by ship too. The battle window follows a whole group of enemies and tells who could fall this turn. The maps, monsters, shops and items are read from your own ROM. This game is new in the program and has not been played through in RetroArch with it yet: if something looks wrong, tell us under Ideas</li>
@@ -63,74 +78,92 @@
       <li>Every achievement can show how many players have earned it, once at least five players have the game</li>
       <li>The full map keeps its filters in place when a description is long: the text scrolls instead</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-12-16">16 December 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-12-16">16 December 2026</time></p>
+    <div>
     <h2>Version 0.13</h2>
     <ul>
       <li>A finished game is marked in the library: a gold trophy beside it in the list, and on its page the day and the play time it was finished in. The mark stays when you load an older save</li>
       <li>The last step of Dragon Warrior now ticks itself off when the ending starts, so the walkthrough reaches 32 of 32. The step also leads to the right place: the king waits on the castle's ground floor</li>
       <li>The time of the last save inside the game is now the real one. The event log no longer fills up with saves you did not make</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-12-12">12 December 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-12-12">12 December 2026</time></p>
+    <div>
     <h2>Version 0.12</h2>
     <ul>
       <li>The battle window now also shows in the last fight, against the Dragonlord's true form. Until now it stayed empty there, because the game draws that one enemy in a different way</li>
       <li>Every battle tells the worst the enemy can do in one turn, and warns when your HP is at or below it</li>
       <li>In the last fight the window gives the plan: when to cast HEALMORE, about how many hits and heals are left, and whether your MP is enough for them</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-15">15 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-15">15 November 2026</time></p>
+    <div>
     <h2>Version 0.11.1</h2>
     <ul>
       <li>Last save: the library and the overlay tell which RetroArch save state slot you saved to last and when, and when you last saved inside the game. A save you make while playing also goes into the event log with its slot number. The compact stats strip shows the last save too</li>
       <li>Play time: the time played in the game, in the adventure in hand, and in all games together. When a game is beaten, the play time it took is kept</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.10.1</h2>
     <ul>
       <li>The figures in the item and spell tips are now read from the game's own code: Herb 23 to 30 HP, HEAL 10 to 17, HEALMORE 85 to 100, HURT 5 to 12, HURTMORE 58 to 65, a Torch lights 3 by 3 tiles and RADIANT 7 by 7, REPEL and Fairy Water last 127 steps, swamp costs 2 HP a step and a barrier 15</li>
       <li>New in the tips: Erdrick's Armor also stops an enemy's STOPSPELL, Magic Armor does not weaken fire breath, and the Fighter's Ring does nothing for your stats</li>
       <li>The battle window tells how much damage the enemy's spell or fire breath does, in the armor you wear</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.9</h2>
     <ul>
       <li>Rest the pointer on a weapon, armor, shield, item or spell named anywhere in the overlay and a small window tells what it does: attack or defense, how it compares with what you wear, its price, whether you have the gold, where it is sold and what a shop pays for it. It works for what you carry and for what the shops of a town sell</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.8</h2>
     <ul>
       <li>The program updates itself. It looks for a new version when it starts, tells you at the bottom of the library when there is one, and "Update and restart" downloads it, checks it against the checksum of the release and starts the new version. Your settings and progress stay as they are. The check can be switched off in the settings</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.7</h2>
     <ul>
       <li>Ideas: suggest a feature and vote on the ideas of other players, in the program (Ideas, at the bottom of the library) and on the website. The list shows what is planned, what is open for votes and what is done. It needs a free account; one account has one vote on each idea</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.6</h2>
     <ul>
       <li>The shop has more to spend points on: three more achievement chimes (Coin, Bells, Harp; each can be heard before buying), two more pop-up styles (a slim banner, and a card edged in the grade's colour) and bronze, silver, gold and platinum frames for the profile picture</li>
       <li>An earned achievement can also show as a message inside RetroArch, which helps in exclusive fullscreen where the overlay cannot show. RetroArch can save a screenshot at that moment too. Both are in the settings</li>
       <li>Discord can show the game you are playing, your level and place, and the step you are on. It is off until you switch it on in the settings</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.5</h2>
     <ul>
       <li>Achievement pop-up: an earned achievement slides in at the top of the screen with the trophy of its grade and Retro Companion's own chime. The sound can be switched off in the overlay's right-click menu</li>
@@ -141,58 +174,71 @@
       <li>Profile picture in the library: twenty built-in portraits, or your own PNG or GIF picture</li>
       <li>This list: what is new, in the program and on the website</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.4</h2>
     <ul>
       <li>Compact form for every overlay window: one strip with an icon and the main figures, so the game stays visible. C switches all of them (Ctrl+Shift+C in RetroArch)</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Version 0.3</h2>
     <ul>
       <li>A beaten enemy now reads 0 HP in the battle window instead of a full bar</li>
       <li>Achievements window in the overlay: every achievement of the game, one group at a time</li>
       <li>Event log window: enemies beaten, levels, items, finished steps and achievements, newest first</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-14">14 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-14">14 November 2026</time></p>
+    <div>
     <h2>Open source</h2>
     <ul>
       <li>Retro Companion is open source under the MIT license. The program is downloaded from its release page on GitHub, where it is built from the public source</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-13">13 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-13">13 November 2026</time></p>
+    <div>
     <h2>Guides</h2>
     <ul>
       <li>Six Dragon Warrior guides on the website: the 32-step walkthrough, hidden items, levels and spells, shop prices, facts read from the game's code, and the game's history</li>
       <li>Tools inside the guides: experience, damage and gold calculators, Gwaelin's Love, tickable steps</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-13">13 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-13">13 November 2026</time></p>
+    <div>
     <h2>Supporters</h2>
     <ul>
       <li>A supporter page on the website. Retro Companion stays free; supporters pay for the server and the time each new game takes</li>
     </ul>
+    </div>
   </section>
-  <section class="news">
-    <p class="mono"><time datetime="2026-11-12">12 November 2026</time></p>
+  <section class="news up">
+    <p><time datetime="2026-11-12">12 November 2026</time></p>
+    <div>
     <h2>Version 0.2</h2>
     <ul>
       <li>First public version: the game library, the live walkthrough overlay for Dragon Warrior with map, routes and battle details, 50 achievements, trophies and levels, accounts and the leaderboard</li>
     </ul>
+    </div>
   </section>
+</div></div>
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs.</p>
-  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/news">What's new</a> · <a href="/ideas">Ideas</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a></p>
-</footer>
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
 <script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
 </body>

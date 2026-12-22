@@ -19,110 +19,84 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a href="/guides">Guides</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/#board">Players</a><a class="on" href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-
-<main>
-  <section class="pitch">
+<main id="main">
+<div class="head">
+  <div class="wrap">
     <h1>Help add the next game</h1>
-    <p class="lead">Retro Companion is free and stays free. Every walkthrough, map and achievement is open to
-      every player. Supporters pay for the server and for the time each new game takes.</p>
+    <p class="lead">Retro Companion is free and stays free. Every walkthrough, map and achievement is open to every
+      player. Supporters pay for the server and for the time each new game takes.</p>
     <div class="get">
       <a class="btn pay" href="{{SUPPORT_URL}}" rel="noopener">Support on Ko-fi</a>
       <span class="meta soon">The Ko-fi page opens soon</span>
       <span class="meta live">Monthly from 3 euros, or any amount once</span>
     </div>
-  </section>
+  </div>
+  <div class="horizon"></div>
+</div>
+<div class="wrap body">
+<section>
+  <h2>Monthly support</h2>
+  <p class="sub">You can stop any month. What you earned in the games stays yours either way.</p>
+  <div class="tiers">
+    <div class="tier"><h3>Squire</h3><p class="price"><b>€3</b>a month</p><ul><li>Your player name on the supporters list below</li><li>A supporter mark beside your name on the leaderboard</li></ul></div>
+    <div class="tier"><h3>Knight</h3><p class="price"><b>€7</b>a month</p><ul><li>Everything a Squire gets</li><li>A vote on which game comes next</li><li>The development log, once a month</li></ul></div>
+    <div class="tier"><h3>Hero</h3><p class="price"><b>€15</b>a month</p><ul><li>Everything a Knight gets</li><li>You can put a game on the voting list</li><li>Your name in the app's credits</li></ul></div>
+  </div>
+  <p class="status" style="margin-top:20px">A single payment of any size helps too.</p>
+</section>
 
-  <section class="where">
-    <h2>Where the money goes</h2>
-    <dl class="facts">
-      <div><dt>First goal: 25 euros</dt><dd>The running costs. Most of it is the server, which keeps the accounts,
-        syncs your trophies between computers and runs the leaderboard.</dd></div>
-      <div><dt>The next goal</dt><dd>A code signing certificate, so Windows stops warning about the download.</dd></div>
-      <div><dt>Everything above</dt><dd>Time for new games. One game needs a memory map, a walkthrough checked
-        against sources step by step, and its own set of achievements.</dd></div>
-    </dl>
-  </section>
+<section class="up">
+  <h2>Where the money goes</h2>
+  <dl class="facts">
+    <div class="card"><dt>First goal: 25 euros</dt><dd>The running costs. Most of it is the server, which keeps the accounts,
+      syncs your trophies between computers and runs the leaderboard.</dd></div>
+    <div class="card"><dt>The next goal</dt><dd>A code signing certificate, so Windows stops warning about the download.</dd></div>
+    <div class="card"><dt>Everything above</dt><dd>Time for new games. One game needs a memory map, a walkthrough checked
+      against sources step by step, and its own set of achievements.</dd></div>
+  </dl>
+</section>
 
-  <section class="tiers">
-    <h2>Monthly support</h2>
-    <p class="sub">You can stop any month. What you earned in the games stays yours either way.</p>
-    <div class="tier-row">
-      <div class="tier">
-        <h3>Squire</h3>
-        <p class="price">3 euros a month</p>
-        <ul>
-          <li>Your player name on the supporters list below</li>
-          <li>A supporter mark beside your name on the leaderboard</li>
-        </ul>
-      </div>
-      <div class="tier">
-        <h3>Knight</h3>
-        <p class="price">7 euros a month</p>
-        <ul>
-          <li>Everything a Squire gets</li>
-          <li>A vote on which game comes next</li>
-          <li>The development log, once a month</li>
-        </ul>
-      </div>
-      <div class="tier">
-        <h3>Hero</h3>
-        <p class="price">15 euros a month</p>
-        <ul>
-          <li>Everything a Knight gets</li>
-          <li>You can put a game on the voting list</li>
-          <li>Your name in the app's credits</li>
-        </ul>
-      </div>
-    </div>
-    <p class="status">A single payment of any size helps too. The first goal on Ko-fi is 25 euros.</p>
-  </section>
-
-  <section class="rules">
-    <h2>What money does not buy</h2>
+<section class="split up">
+  <div><h2>What money does not buy</h2>
     <p>Points, trophies, levels and shop items come only from playing. No walkthrough, map or game is held
-      back for supporters. A new player gets the same help as someone who pays.</p>
-  </section>
+      back for supporters. A new player gets the same help as someone who pays.</p></div>
+  <div><h2>Supporters</h2>
+    <p id="sup-note">Loading</p>
+    <ul class="sup-list" id="sup-list"></ul></div>
+</section>
 
-  <section class="names">
-    <h2>Supporters</h2>
-    <p class="sub" id="sup-note">Loading</p>
-    <ul class="sup-list" id="sup-list"></ul>
-  </section>
+<section class="faq">
+  <h2>Questions</h2>
+  <div>
+    <details open><summary>How do I get the supporter mark?</summary><p>Write your Retro Companion player name in the message when you pay. I add the mark by hand, usually within two days. You need a free account in the app for it.</p></details>
+    <details><summary>What is Ko-fi?</summary><p>A payment page for small projects. You pay there by card or PayPal. This site never sees your card details.</p></details>
+    <details><summary>Can I cancel?</summary><p>Yes, any time, on Ko-fi. The mark and your place on the list stay until the paid month ends.</p></details>
+    <details><summary>Does a supporter get games earlier?</summary><p>No. A new game goes out to everyone on the same day.</p></details>
+    <details><summary>I cannot pay. Can I still help?</summary><p>Yes. Tell another player about the program, or report a walkthrough step that was wrong or unclear. Both help a lot.</p></details>
+    <details><summary>Who gets the money?</summary><p>Kemény Gergely, the one person who builds Retro Companion. He runs it as a registered sole proprietor in Hungary. The details are at the bottom of this page.</p></details>
+  </div>
+</section>
 
-  <section class="faq">
-    <h2>Questions</h2>
-    <div class="grid">
-      <div><h3>How do I get the supporter mark?</h3>
-        <p>Write your Retro Companion player name in the message when you pay. I add the mark by hand, usually
-          within two days. You need a free account in the app for it.</p></div>
-      <div><h3>What is Ko-fi?</h3>
-        <p>A payment page for small projects. You pay there by card or PayPal. This site never sees your card
-          details.</p></div>
-      <div><h3>Can I cancel?</h3>
-        <p>Yes, any time, on Ko-fi. The mark and your place on the list stay until the paid month ends.</p></div>
-      <div><h3>Does a supporter get games earlier?</h3>
-        <p>No. A new game goes out to everyone on the same day.</p></div>
-      <div><h3>I cannot pay. Can I still help?</h3>
-        <p>Yes. Tell another player about the program, or report a walkthrough step that was wrong or unclear.
-          Both help a lot.</p></div>
-      <div><h3>Who gets the money?</h3>
-        <p>Kemény Gergely, the one person who builds Retro Companion. He runs it as a registered sole
-          proprietor in Hungary. The details are at the bottom of this page.</p></div>
-    </div>
-  </section>
-</main>
-
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs. Support pays for the program, not for any game.</p>
+<div class="firm"><p>Support pays for the program, not for any game.</p>
   <p>Kemény Gergely E.V., 2363 Felsőpakony, Eötvös u. 28., Hungary. Tax number 90271083-1-33, EU VAT number
     HU90271083, registration number 59429557. <a href="mailto:gergely.kemeny@gmail.com">gergely.kemeny@gmail.com</a></p>
-  <p><a href="/">Home</a> · <a href="/privacy">Privacy</a></p>
-</footer>
+</div>
+</div>
+</main>
+<!-- footer -->
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
+<!-- /footer -->
 
 <script>
 (function () {
@@ -139,6 +113,7 @@
   }).catch(function () { note.textContent = "The list did not load. Reload the page in a minute."; });
 })();
 </script>
+<script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
 </body>
 </html>

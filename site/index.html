@@ -1,15 +1,14 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Retro Companion: live walkthroughs for RetroArch</title>
-<meta name="description" content="A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro Companion: a home for classic games, with live walkthroughs</title>
+<meta name="description" content="A free library for classic games. While you play, it shows the next step, the way there and what your enemy can do. Works with RetroArch on Windows today.">
 <link rel="canonical" href="https://retro.dieergames.hu/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Retro Companion">
-<meta property="og:title" content="Retro Companion: live walkthroughs for RetroArch">
-<meta property="og:description" content="A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.">
+<meta property="og:title" content="Retro Companion: a home for classic games, with live walkthroughs">
+<meta property="og:description" content="A free library for classic games. While you play, it shows the next step, the way there and what your enemy can do. Works with RetroArch on Windows today.">
 <meta property="og:url" content="https://retro.dieergames.hu/">
 <meta property="og:image" content="https://retro.dieergames.hu/img/share.png">
 <meta property="og:image:width" content="1200">
@@ -17,216 +16,200 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/img/favicon.png">
 <link rel="alternate" type="application/rss+xml" title="What's new in Retro Companion" href="/feed.xml">
-<link rel="stylesheet" href="/style.css">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Retro Companion", "description": "A free Windows program for RetroArch. It follows your game with a live walkthrough and map. For Dragon Warrior and Dragon Warrior II on the NES.", "url": "https://retro.dieergames.hu/", "image": "https://retro.dieergames.hu/img/share.png", "applicationCategory": "GameApplication", "operatingSystem": "Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": [{"@type": "VideoGame", "name": "Dragon Warrior", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1989", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior"}, {"@type": "VideoGame", "name": "Dragon Warrior II", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1990", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior-2"}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Retro Companion", "description": "A free library for classic games. While you play, it shows the next step, the way there and what your enemy can do. Works with RetroArch on Windows today.", "url": "https://retro.dieergames.hu/", "image": "https://retro.dieergames.hu/img/share.png", "applicationCategory": "GameApplication", "operatingSystem": "Windows", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "author": {"@type": "Person", "name": "Kemény Gergely"}, "about": [{"@type": "VideoGame", "name": "Dragon Warrior", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1989", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior"}, {"@type": "VideoGame", "name": "Dragon Warrior II", "gamePlatform": "Nintendo Entertainment System", "datePublished": "1990", "mainEntityOfPage": "https://retro.dieergames.hu/games/dragon-warrior-2"}]}</script>
+<meta name="theme-color" content="#08060f">
+<link rel="preload" href="/fonts/roboto-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/home.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="#features">Features</a><a href="/guides">Guides</a><a href="#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="#plan">Our plan</a><a href="#walkthrough">Walkthrough</a><a href="#battle">Battles</a><a href="#trophies">Trophies</a><a href="#games">Games</a><a href="#board">Players</a><a href="#guides">Guides</a></nav>
+    <a class="btn small" href="#get">Download</a>
+  </div>
 </header>
 
-<main>
-  <section class="hero">
-    <div class="copy">
-      <h1>Live walkthroughs for RetroArch players</h1>
-      <p class="lead">Retro Companion is a free Windows program. It reads the game you are playing in RetroArch
-        and follows your progress. The walkthrough and a map stay in small windows above the game.</p>
-      <p class="lead">Each game comes as a plugin with its own walkthrough and achievements. The first two are
-        <a class="ext" href="#games">Dragon Warrior and Dragon Warrior&nbsp;II</a>.</p>
-      <div class="get">
-        <a class="btn" href="/api/download" rel="noopener">Download on GitHub</a>
-        <span class="meta">Version {{VERSION}} · Windows · free · <a href="/news">what's new</a></span>
-      </div>
+<main id="main">
+<section class="hero" id="top" data-step="See what it does">
+  <canvas class="tiles" aria-hidden="true"></canvas>
+  <div class="wrap copy">
+    <p class="name">Retro Companion</p>
+    <h1>Classic games, with a guide who plays along</h1>
+    <p class="lead">A free library for old games. While you play, it shows the next step, the way there and what your enemy can do. It works with RetroArch today, and that is only the start.</p>
+    <div class="cta">
+      <a class="btn" href="#get"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.7 7.4 8 10.7l3.3-3.3M3 13.5h10"/></svg>Download for Windows</a>
+      <span>Version {{VERSION}}. Free and open source.</span>
     </div>
-    <div class="demo" id="demo" role="img" aria-label="The overlay following one step: the hero walks six tiles to the Fairy Flute, the step is ticked off and the next one appears">
-      <div class="panel">
-        <div class="panel-head"><span class="live"></span><span id="d-count">Step 9 of 32</span></div>
-        <div class="panel-body" id="d-guide">
-          <p class="d-ch" id="d-ch">2 · The north</p>
-          <p class="d-title" id="d-title">Fairy Flute in Kol</p>
-          <p class="d-line" id="d-line">Stand exactly 4 tiles south of the bath and SEARCH</p>
-          <p class="d-route" id="d-route">Route: 6 steps</p>
+  </div>
+  <div class="horizon" aria-hidden="true"></div>
+  <div class="stagebox">
+    <div class="stage" id="stage">
+      <div class="screen">
+        <video id="clip" muted playsinline preload="none" poster="/img/home/poster.png" width="496" height="448" aria-label="Dragon Warrior II: the hero walks, fights three Slimes, enters Cannock Castle and talks to the king"></video>
+      </div>
+      <div class="mods" aria-hidden="true">
+        <div class="m guide"><div class="mh"><i class="dot"></i><span id="g-step">Step 4 of 56</span></div>
+          <p class="meta" id="g-ch"></p><h3 id="g-t"></h3><p id="g-l"></p><p class="mono" id="g-nav"></p>
+          <div class="done" id="g-done"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>Step done</div></div>
+        <div class="col">
+          <div class="m heroM"><div class="mh"><span id="h-loc"></span></div><p class="strong" id="h-t"></p><div class="bar"><i id="h-b"></i></div><p class="meta" id="h-x"></p></div>
+          <div class="m battle" id="bm"><div class="mh"><span id="b-t"></span></div><div id="b-g"></div><p id="b-r"></p></div>
+          <div class="m notes" id="nm"><div class="mh"><span>Notes</span></div><p id="n-t"></p></div>
+        </div>
+        <div class="col">
+          <div class="m mapM"><div class="mh"><span>Map</span></div><canvas id="map" width="420" height="420"></canvas></div>
+          <div class="m log"><div class="mh"><span>Log</span></div><ul id="lg"></ul></div>
         </div>
       </div>
-      <div class="panel">
-        <div class="panel-head"><span>Kol <span class="mono" id="d-xy">(9, 12)</span></span></div>
-        <div class="panel-body">
-          <p class="d-stats">Lv 9 · HP 50/58 · MP 20/36 · G 1290</p>
-          <p class="d-items" id="d-items">Items: Torch, Dragon's Scale</p>
-        </div>
+    </div>
+    <div class="chap" id="chap">
+      <button class="pp" id="pp" aria-label="Pause the recording"><svg viewBox="0 0 16 16"><path class="pa" d="M5.5 3.5v9M10.5 3.5v9"/><path class="pl" d="M5 3v10l8-5z"/></svg></button>
+      <button data-c="0">Fight on the road<i></i></button><button data-c="1">Follow the route<i></i></button><button data-c="2">Find the king<i></i></button><button data-c="3">Step done<i></i></button>
+    </div>
+    <p class="note">Recorded while playing Dragon Warrior II, one of the supported games.</p>
+  </div>
+</section>
+
+<section class="goalsec" id="plan" data-step="See where it is going">
+  <div class="wrap">
+    <h2>More than a companion for one emulator</h2>
+    <p class="lead">Old games are hard to find, hard to run and often in a language you do not read. We want one free place that solves all three.</p>
+    <div class="goals">
+      <article class="wide now"><div class="pic walkp" aria-hidden="true"><svg viewBox="0 0 220 90"><path d="M18 70h54V38h62v28h64V24"/></svg><i></i></div><div><b class="st">Works today</b><h3>A companion for RetroArch</h3><p>Choose the ROM you own. The program reads the maps and monsters from it, then guides you through the game with a walkthrough, routes, battle figures and achievements.</p></div></article>
+      <article><div class="pic shelf" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div><b class="st">Next</b><h3>Free games, ready to play</h3><p>Games whose makers allow free sharing, in the library without a search.</p></div></article>
+      <article><div class="pic tube" aria-hidden="true"><svg viewBox="0 0 120 80"><circle cx="60" cy="40" r="30"/><circle cx="60" cy="40" r="3"/><g><path d="m60 4 5 12h-10z"/></g></svg></div><div><b class="st">Planned</b><h3>Old games, revived</h3><p>Early computer games whose source survives, running again on today’s machines.</p></div></article>
+      <article><div class="pic lang" aria-hidden="true"><span lang="ja">はじめる</span><span>Start</span></div><div><b class="st">Planned</b><h3>Translations</h3><p>Japanese and other games that never came out in English, made readable. Hungarian comes later.</p></div></article>
+      <article><div class="pic build" aria-hidden="true"></div><div><b class="st">In development</b><h3>Games of our own</h3><p>Original games by DieerGames, with the companion built in from the start.</p></div></article>
+      <article class="wide full"><div class="pic plat" aria-hidden="true"><i></i></div><div><b class="st">Later</b><h3>On more of your devices</h3><p>Windows is first. Other systems, old and new, come after it, Android and iOS among them.</p></div></article>
+    </div>
+  </div>
+</section>
+
+<section class="reads" id="reads" data-step="See it keep up">
+  <div class="wrap">
+    <h2>You just play. It keeps up by itself.</h2><p class="lead">There is nothing to look up and nothing to tick off by hand. The program follows the running game and always knows where you are.</p>
+    <div class="flow">
+      <figure><canvas id="mini" width="248" height="224"></canvas><figcaption>You play</figcaption></figure>
+      <figure class="hexf"><div class="hex" id="hex" aria-hidden="true"></div><figcaption>It follows the game, and never changes it</figcaption></figure>
+      <figure><dl class="read"><div><dt>Place</dt><dd id="r-map">Overworld</dd></div><div><dt>Steps to go</dt><dd id="r-x" class="roll"></dd></div><div><dt>Level</dt><dd id="r-y" class="roll"></dd></div><div><dt>HP</dt><dd id="r-hp" class="roll"></dd></div></dl><figcaption>You see what matters now</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="walk" id="walkthrough" data-step="Walk through a game">
+  <div class="pin">
+    <div class="wrap walkgrid">
+      <div class="wl">
+        <h2>A whole game, step by step</h2>
+        <p class="lead">Keep scrolling to travel through an example. In the program, playing does this for you.</p>
+        <div class="seg two" role="radiogroup" aria-label="Example game" id="pick"></div>
+        <div class="card"><div class="mh"><i class="dot"></i><span>Step <b id="w-n">1</b> of <span id="w-of">32</span></span><span class="r" id="w-ch"></span></div>
+          <h3 id="w-t"></h3><p id="w-l"></p><div class="bar"><i id="w-b"></i></div></div>
+        <div class="wheel" aria-hidden="true"><ol id="wheel"></ol></div>
       </div>
-      <div class="panel">
-        <div class="panel-head"><span>Map</span></div>
-        <div class="d-map"><img src="/img/overlay-map.png" width="312" height="312" alt=""><span class="d-you" id="d-you"></span></div>
+      <div class="atlas"><div class="land"><img id="w-img" src="/img/home/w1.png" width="120" height="120" alt="World map of the example game"><svg viewBox="0 0 120 120" id="w-svg" aria-hidden="true"><path id="w-p"/><g id="w-pins"></g></svg><span class="you" id="w-you"><em id="w-name"></em></span></div></div>
+    </div>
+  </div>
+</section>
+<section class="three wrap" id="features">
+  <div><h3>The route, drawn</h3><p>A line leads from where you stand to the next goal, through doors, stairs and dungeon floors. If the game has a ship, it sails too.</p></div>
+  <div><h3>Every place, marked</h3><p>The full-size map tells which towns and caves you are done with, which still hold something, and which can wait.</p></div>
+  <div><h3>Names that explain themselves</h3><p>Point at a sword, an item or a spell in the overlay to see what it does, what it costs and who sells it.</p></div>
+</section>
+
+<section class="fight" id="battle" data-step="Size up a boss">
+  <div class="wrap fightgrid">
+    <div class="foe"><img src="/img/home/dlord.png" width="248" height="224" alt="The Dragonlord's true form in Dragon Warrior"></div>
+    <div class="ftext">
+      <h2>Know the fight before you pick Fight</h2>
+      <p class="lead">The program works out what both sides can do. Here is one final boss as an example: change the armor and see what happens.</p>
+      <div class="seg" role="radiogroup" aria-label="Armor" id="seg"></div>
+      <div class="fig">
+        <div><span class="roll big" id="f-w"></span><p>most damage in one turn</p></div>
+        <div><span class="roll big" id="f-h"></span><p>healing spells you will need</p></div>
+        <div><span class="roll big" id="f-m"></span><p>your magic is enough for</p></div>
       </div>
+      <p class="verdict" id="f-v" aria-live="polite"></p>
+      <p class="plan" id="f-p"></p>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section id="games" class="games-home">
-    <h2>Games</h2>
-    <p class="sub">The maps and monster tables are read from your own ROM. No game data comes with the program.</p>
-    <div class="games">
-      <a class="game" href="/games/dragon-warrior"><strong>Dragon Warrior</strong><span class="mono">NES · 1989</span>
-        <em>A walkthrough of 32 steps that follows your play, a live map with routes, a battle window, item tips
-          and 50 achievements.</em></a>
-      <a class="game" href="/games/dragon-warrior-2"><strong>Dragon Warrior II</strong><span class="mono">NES · 1990</span>
-        <em>A walkthrough of 56 steps, maps with routes by land and sea, a battle window for groups, item and
-          shop details and 58 achievements.</em></a>
+<section class="tro" id="trophies" data-step="Earn a trophy">
+  <div class="wrap">
+    <div class="trohead"><div><h2>Achievements for every game, and points that add up</h2>
+    <p class="lead">All your games share one profile and one level. Click a few trophies to see what they ask of you.</p></div>
+    <div class="lvl"><div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle class="v" id="ring" cx="50" cy="50" r="44" pathLength="100"/></svg><span>Level<b class="roll" id="lv"></b></span></div><p><b class="roll" id="pt"></b> points</p></div></div>
+    <div class="wall" id="wall"></div>
+    <div class="pop" id="pop" role="status"><span class="cup"><svg viewBox="0 0 16 16"><path d="M4.5 3h7v4.2L8 10 4.5 7.2zM7.2 10h1.6v2.2H7.2zM5 12.2h6v1.3H5z"/></svg></span><span><small id="p-g"></small><strong id="p-t"></strong><em id="p-x"></em></span><b id="p-p"></b></div>
+    <p class="small">Points buy colour themes, sounds, frames and profile backgrounds. They cannot be bought with money.</p>
+  </div>
+</section>
+
+<section class="lib" data-step="Open your library">
+  <div class="wrap">
+    <h2>Your games in one library</h2>
+    <p class="lead">Press Play and the game starts with the companion beside it. Play time, progress and your last save are kept for each game.</p>
+    <div class="shot"><img src="/img/home/library.webp" width="1240" height="800" loading="lazy" alt="The library window with Dragon Warrior: box art, Play button, walkthrough progress, achievements and play time"></div>
+  </div>
+</section>
+
+<section class="games" id="games" data-step="Pick a game">
+  <div class="wrap">
+    <h2>The first supported games</h2><p class="lead">Each one is added with care: a walkthrough checked against the game itself, its maps, its monsters and its own achievements.</p>
+    <div class="gg">
+      <a class="g" href="/games/dragon-warrior" style="--map:url(/img/home/w1.png)"><span class="art"></span><span class="gt"><strong>Dragon Warrior</strong><small>NES, 1989</small><span class="gf"><b>32</b> steps <b>50</b> achievements</span></span></a>
+      <a class="g" href="/games/dragon-warrior-2" style="--map:url(/img/home/w2.png)"><span class="art"></span><span class="gt"><strong>Dragon Warrior II</strong><small>NES, 1990</small><span class="gf"><b>56</b> steps <b>58</b> achievements</span></span></a>
+      <a class="g vote" href="/ideas"><span class="slots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="gt"><strong>Which one is next?</strong><small>Suggest a game or vote for one</small></span></a>
     </div>
-  </section>
+    <p class="small">For these games you need your own ROM. The program reads the maps and monsters from it, and no ROM comes with the program.</p>
+  </div>
+</section>
 
-  <section class="ingame">
-    <h2>In a real game</h2>
-    <p class="sub">Dragon Warrior in RetroArch on step 5 of 32. The windows show the step and the route to
-      Brecconary, the hero's stats, the achievements, the monsters of the area, the map and the event log.</p>
-    <figure class="shot">
-      <img src="/img/full-map.png" width="1272" height="984" loading="lazy" alt="The full-size map window: all of Alefgard with the names of its towns, caves and shrines, a mark on each telling whether it is done, still open or needed later, and a side column with the details of Kol, the filters and the list of maps">
-      <figcaption>The full-size map (F). Every place tells whether you are done there, still have something to do,
-        or will need it later.</figcaption>
-    </figure>
-    <figure class="shot">
-      <img src="/img/in-game.png" width="1919" height="1079" loading="lazy" alt="Dragon Warrior running in RetroArch with the overlay windows around it: the current walkthrough step, the hero's stats, achievements, monster notes, the map with the route, and the event log">
-    </figure>
-  </section>
+<section class="board" id="board" data-step="Meet the players">
+  <div class="wrap bgrid">
+    <div><h2>Your trophies, on any computer</h2><p class="lead">A free account keeps your progress together and puts you on the leaderboard. You can switch on a public page with your level, trophies and finished games.</p></div>
+    <div class="tbl" id="leaderboard"><table><thead><tr><th>#</th><th>Player</th><th>Level</th><th class="n">Points</th></tr></thead><tbody id="rows"></tbody></table><p class="small" id="b-n">Loading the leaderboard</p></div>
+  </div>
+</section>
 
-  <section id="features" class="features">
-    <h2>What it does</h2>
-    <div class="grid">
-      <div><h3>A walkthrough that follows the game</h3>
-        <p>The app reads the game's memory and ticks off a step when you finish it. In Dragon Warrior it notices
-          when you find the Fairy Flute or beat the Golem.</p></div>
-      <div><h3>Map and route</h3>
-        <p>A live map shows where you are. It draws the way to the next goal, across towns and dungeon floors.</p></div>
-      <div><h3>Battle details</h3>
-        <p>In a fight you see the enemy's HP and the damage both sides can do. In Dragon Warrior it also shows how
-          likely SLEEP is to work on that enemy.</p></div>
-      <div><h3>Item and spell tips</h3>
-        <p>Rest the pointer on a weapon, an item or a spell named in the overlay. A small window beside it tells
-          what it does, what it costs and where it is sold.</p></div>
-      <div><h3>Windows above the game</h3>
-        <p>Each part is a small window of its own. You can move each window and change its size. Folded, it
-          shows only its title bar. In compact form it is a thin strip with the main figures. The windows
-          stay above RetroArch in windowed fullscreen.</p></div>
-      <div><h3>Achievements and trophies</h3>
-        <p>Every game has its own achievements, and each one is also a trophy graded by its points. Earning all
-          achievements of a game adds its platinum trophy. You pick up to five for the showcase on your
-          profile.</p></div>
-      <div><h3>Levels and a points shop</h3>
-        <p>Points from every game add up to your level. You can spend them in the app on colour themes,
-          achievement sounds, frames for your profile picture and an extra overlay window.</p></div>
-      <div><h3>Account and leaderboard</h3>
-        <p>With a free account your trophies follow you to any computer you sign in on. The leaderboard below
-          lists every player's points.</p></div>
-      <div><h3>Share picture and public page</h3>
-        <p>The app draws a picture of your progress to paste into a post. It is drawn on your computer and sent
-          nowhere. With an account you can also switch on a public page with your level, trophies, play time and
-          finished games. Anyone with the link can open it. It is off until you switch it on.</p></div>
-      <div><h3>Game library</h3>
-        <p>The library keeps play time and progress for each game and shows its box art, taken from RetroArch's
-          thumbnails or libretro's public collection. With your own MobyGames API key it also shows release dates
-          and descriptions.</p></div>
-    </div>
-  </section>
-
-  <section class="first">
-    <div class="first-copy">
-      <h2>Before you download</h2>
-      <dl class="facts">
-        <div><dt>Games</dt><dd>Dragon Warrior (USA) and Dragon Warrior&nbsp;II (USA), both for the NES</dd></div>
-        <div><dt>Emulator</dt><dd>RetroArch with the Mesen core</dd></div>
-        <div><dt>System</dt><dd>Windows</dd></div>
-        <div><dt>Price</dt><dd>Free</dd></div>
-        <div><dt>Source</dt><dd><a class="ext" href="https://github.com/Dieer2/RetroCompanion" rel="noopener">Open on GitHub</a>, MIT license</dd></div>
-      </dl>
-      <p class="status">You need your own copy of each game you want to play. The app asks for its ROM file once
-        and reads the maps and monster tables from it.</p>
-      <p class="status">The download is on the project's
-        <a class="ext" href="https://github.com/Dieer2/RetroCompanion/releases/latest" rel="noopener">release page on GitHub</a>.
-        The file is built there from the public source, and its SHA-256 is listed next to it. The program is not
-        signed yet. If Windows says “Windows protected your PC”, click More info, then Run anyway.</p>
-    </div>
-    <figure class="shot wide">
-      <img src="/img/library.png" width="1040" height="720" alt="The library window with the Dragon Warrior walkthrough, the current step highlighted">
-    </figure>
-  </section>
-
-  <section class="guides-home">
-    <h2>Dragon Warrior guides</h2>
-    <p class="sub">The same facts the overlay uses, written out. Read from the game itself.</p>
-    <ul class="guide-links">
-      <li><a href="/guides/dragon-warrior-walkthrough">The whole game in 32 steps</a></li>
+<section class="guides" id="guides" data-step="Read a guide">
+  <div class="wrap gl">
+    <h2>Guides to read</h2>
+    <ul>
+      <li><a href="/guides/dragon-warrior-walkthrough">Dragon Warrior in 32 steps</a></li>
+      <li><a href="/guides/dragon-warrior-2-walkthrough">Dragon Warrior II in 56 steps</a></li>
       <li><a href="/guides/dragon-warrior-hidden-items">Where the hidden items are</a></li>
       <li><a href="/guides/dragon-warrior-levels-spells">Level chart and every spell</a></li>
       <li><a href="/guides/dragon-warrior-shops-prices">Every shop price, town by town</a></li>
-      <li><a href="/guides/dragon-warrior-game-code-facts">What the game's code says</a></li>
-      <li><a href="/guides/dragon-warrior-history">From Dragon Quest to Dragon Warrior</a></li>
+      <li><a href="/guides/dragon-warrior-game-code-facts">What the game’s code says</a></li>
     </ul>
-  </section>
+  </div>
+</section>
 
-  <section class="story">
-    <h2>Why it is free</h2>
-    <p>I play these old games myself. I built the features I wanted for my own playthroughs, and I thought
-      others might want them too. So the program is free for anyone.</p>
-    <p class="sign">Kemény Gergely</p>
-  </section>
-
-  <section class="support">
-    <h2>Support the project</h2>
-    <p>Each new game needs its own memory map and a walkthrough checked against sources. That takes time. The
-      server behind the accounts and the leaderboard has to be paid every month.</p>
-    <p>Support pays for this work and lets me add more games and features. If enough people chip in, I could
-      work on Retro Companion full time. Later I would also like to bring it to other platforms, where the
-      technology allows.</p>
-    <p>The program stays free for everyone. Supporters get their name on the supporters list, a mark on the
-      leaderboard and a vote on the next game.</p>
-    <div class="get"><a class="btn quiet" href="/support">How to support</a>
-      <span class="meta">Monthly from 3 euros, or any amount once</span></div>
-  </section>
-
-  <section id="leaderboard" class="board">
-    <div class="board-head">
-      <h2>Leaderboard</h2>
-      <p class="sub" id="board-note">Loading</p>
-    </div>
-    <table>
-      <thead><tr><th class="num">#</th><th>Player</th><th>Level</th><th>Trophies</th><th class="num">Points</th></tr></thead>
-      <tbody id="board"></tbody>
-    </table>
-  </section>
+<section class="get" id="get" data-step="Download it">
+  <div class="horizon" aria-hidden="true"></div>
+  <div class="wrap">
+    <h2>Playing in three steps</h2>
+    <ol class="three3">
+      <li><h3>Download</h3><p>One file, nothing to install. Today it needs Windows and RetroArch with the Mesen core.</p></li>
+      <li><h3>Choose your ROM</h3><p>The program reads the maps and monsters from your own copy, once.</p></li>
+      <li><h3>Press <kbd><svg viewBox="0 0 16 16"><path d="M5 3v10l8-5z"/></svg>Play</kbd></h3><p>The overlay opens beside the game on the step you are on.</p></li>
+    </ol>
+    <a class="btn large" href="/api/download"><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.7 7.4 8 10.7l3.3-3.3M3 13.5h10"/></svg>Download for Windows</a>
+    <details><summary>Windows shows a warning. Is that normal?</summary><p>Yes, for now. The program is not signed yet, so Windows says “Windows protected your PC”. Click More info, then Run anyway. The file is built on GitHub from the public source, and its SHA-256 is listed next to it.</p></details>
+    <p class="why">I play old games myself. I built the features I wanted for my own playthroughs, and I thought others might want them too. So the program is free for anyone. <span>Kemény Gergely</span> <a href="/support">Support the project</a></p>
+  </div>
+</section>
 </main>
 
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs.</p>
-  <p><a href="/guides">Guides</a> · <a href="/news">What's new</a> · <a href="/ideas">Ideas</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a> · <a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
-</footer>
+<footer><div class="wrap"><p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+<p><a href="/news">What’s new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p></div></footer>
 
-<script>
-(function () {
-  var body = document.getElementById("board"), note = document.getElementById("board-note");
-  var grades = ["platinum", "gold", "silver", "bronze"];
-  function cell(tr, text, cls) { var td = document.createElement("td"); td.textContent = text; if (cls) td.className = cls; tr.appendChild(td); }
-  fetch("/api/leaderboard?limit=50").then(function (r) { return r.json(); }).then(function (d) {
-    var players = d.players || [];
-    note.textContent = players.length
-      ? d.total + (d.total === 1 ? " player" : " players") + ". The server counts the points from the achievements each player has unlocked."
-      : "Nobody is on the board yet. Create an account in the app's profile window. Your first achievement puts you on it.";
-    players.forEach(function (p) {
-      var tr = document.createElement("tr"), t = p.trophies || {};
-      cell(tr, p.rank, "num");
-      cell(tr, p.page ? "" : p.name, "name");
-      if (p.page) { var a = document.createElement("a"); a.href = "/p/" + p.page; a.textContent = p.name; tr.lastChild.appendChild(a); }
-      if (p.supporter) { var s = document.createElement("span"); s.className = "sup"; s.textContent = "supporter"; tr.lastChild.appendChild(s); }
-      cell(tr, "Level " + p.level + " · " + p.title, "dim");
-      cell(tr, grades.filter(function (g) { return t[g]; }).map(function (g) { return t[g] + " " + g; }).join(" · ") || "none", "dim");
-      cell(tr, p.points.toLocaleString("en-US"), "num");
-      body.appendChild(tr);
-    });
-  }).catch(function () { note.textContent = "The leaderboard did not load. Reload the page in a minute."; });
-})();
-</script>
-<script src="/motion.js" defer></script>
+<aside class="pill" id="pill" aria-label="Where you are on this page"><span class="tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg></span><span class="px"><small id="pl-n"></small><strong id="pl-t"></strong></span><span class="mono" id="pl-r"></span><button id="pl-x" aria-label="Hide this strip"><svg viewBox="0 0 16 16"><path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/></svg></button><i id="pl-b"></i></aside>
+<script src="/home-data.js" defer></script>
+<script src="/home.js" defer></script>
 <script src="/hit.js" defer></script>
-</body>
-</html>
+</body></html>

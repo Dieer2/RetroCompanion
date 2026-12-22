@@ -1,11 +1,9 @@
-// Motion that explains something, and nothing else (unslop, pass 9):
-//  - figures draw themselves once, when they scroll into view
-//  - the overlay preview on the home page plays one walkthrough step, the way the program follows a game
-// Visitors who ask their system for reduced motion get the still version of both.
+// Motion that explains something, and nothing else:
+//  - a figure draws itself once, when it scrolls into view
+//  - the list at the side of an article ticks off what you have read, the way the program ticks off steps
+// Visitors who ask their system for reduced motion get the figures at once.
 (function () {
-  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var $ = function (id) { return document.getElementById(id); };
-
+  var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
   var marked = document.querySelectorAll("[data-reveal]");
   if (marked.length && !still && "IntersectionObserver" in window) {
     document.documentElement.classList.add("js");
@@ -18,56 +16,28 @@
     });
   }
 
-  var demo = $("demo");
-  if (!demo || still) return;
-  var you = $("d-you"), map = demo.querySelector(".d-map"), guide = $("d-guide");
-  var first = { count: "Step 9 of 32", ch: "2 · The north", title: "Fairy Flute in Kol",
-                line: "Stand exactly 4 tiles south of the bath and SEARCH", route: "Route: 6 steps" };
-  var second = { count: "Step 10 of 32", ch: "2 · The north", title: "Level 10 + Half Plate",
-                 line: "Level 9: RADIANT. Level 10: STOPSPELL. Half Plate costs 1000", route: "Train around Kol" };
-  var timer = null, visible = false, running = false;
+  // on a phone the header's links are a row that scrolls: bring the current one into it
+  var on = document.querySelector(".top nav a.on"), row = on && on.parentNode;
+  if (row && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
 
-  function show(s) {
-    $("d-count").textContent = s.count; $("d-ch").textContent = s.ch; $("d-title").textContent = s.title;
-    $("d-line").textContent = s.line; $("d-route").textContent = s.route;
+  var toc = document.querySelector(".toc ol");
+  if (!toc) return;
+  var rows = Array.prototype.map.call(toc.children, function (li) {
+    return { li: li, head: document.getElementById(li.firstElementChild.getAttribute("href").slice(1)) };
+  });
+  var now = -2, queued = false;
+  function where() {
+    queued = false;
+    var line = innerHeight * 0.35, k = -1;
+    rows.forEach(function (r, i) { if (r.head.getBoundingClientRect().top < line) k = i; });
+    if (innerHeight + scrollY > document.documentElement.scrollHeight - 4) k = rows.length - 1;
+    if (k === now) return;
+    now = k;
+    rows.forEach(function (r, i) { r.li.className = i < k ? "past" : i === k ? "on" : ""; });
+    var li = rows[Math.max(k, 0)].li, box = toc.scrollWidth > toc.clientWidth ? toc : null;
+    if (box) box.scrollTo({ left: li.offsetLeft - 20, behavior: still ? "auto" : "smooth" });
+    else { var side = toc.parentNode; side.scrollTop = li.offsetTop - side.clientHeight / 2; }
   }
-  function place(i) {                       // i tiles walked north, out of six
-    you.style.transform = "translate(-50%, -50%) translateY(" + (-i * map.clientHeight * 0.0395).toFixed(1) + "px)";
-    $("d-xy").textContent = "(9, " + (12 - i) + ")";
-    $("d-route").textContent = i < 6 ? "Route: " + (6 - i) + " step" + (6 - i === 1 ? "" : "s") : "You are on the tile. SEARCH";
-  }
-  function swap(s, then) {                  // the guide fades out, changes and rises back in
-    guide.classList.add("out");
-    timer = setTimeout(function () { demo.classList.remove("found"); show(s); guide.classList.remove("out"); then(); }, 260);
-  }
-  function wait(ms, fn) { timer = setTimeout(function () { if (visible) fn(); else running = false; }, ms); }
-
-  function play() {
-    running = true;
-    show(first); place(0);
-    demo.classList.remove("found");
-    $("d-items").textContent = "Items: Torch, Dragon's Scale";
-    var i = 0;
-    var walk = function () {
-      i++; place(i);
-      if (i < 6) return wait(560, walk);
-      wait(1100, function () {
-        demo.classList.add("found");
-        $("d-count").textContent = "Step 9 of 32 · done";
-        $("d-items").textContent = "Items: Torch, Dragon's Scale, Fairy Flute";
-        wait(1800, function () { swap(second, function () { wait(3600, function () { swap(first, play); }); }); });
-      });
-    };
-    wait(1800, walk);
-  }
-
-  if ("IntersectionObserver" in window) {
-    new IntersectionObserver(function (entries) {
-      visible = entries[0].isIntersecting && !document.hidden;
-      if (visible && !running) play();
-    }, { threshold: 0.4 }).observe(demo);
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) { visible = false; } else { var r = demo.getBoundingClientRect(); visible = r.bottom > 0 && r.top < innerHeight; if (visible && !running) { clearTimeout(timer); play(); } }
-    });
-  }
+  addEventListener("scroll", function () { if (!queued) { queued = true; requestAnimationFrame(where); } }, { passive: true });
+  where();
 })();

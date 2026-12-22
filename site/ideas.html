@@ -20,49 +20,60 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="bar">
-  <a class="mark" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
-  <nav><a href="/#features">Features</a><a href="/guides">Guides</a><a href="/#leaderboard">Leaderboard</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><img src="/img/dieergames.png" width="203" height="22" alt="DieerGames"></a>
+    <nav aria-label="Main"><a href="/#plan">Our plan</a><a href="/#games">Games</a><a href="/guides">Guides</a><a href="/news">What's new</a><a class="on" href="/ideas">Ideas</a><a href="/#board">Players</a><a href="/support">Support</a></nav>
+    <a class="btn small" href="/#get">Download</a>
+  </div>
 </header>
-<main class="doc article">
-  <h1>Ideas</h1>
-  <p class="lead">Tell me what Retro Companion should do next, and vote for the ideas of others. The most wanted
-    ones are built first.</p>
-  <p class="status"><span id="who"></span>
-    <button type="button" class="linkish" id="sign-in">Sign in</button>
-    <button type="button" class="linkish" id="sign-out" hidden>Sign out</button></p>
-
-  <form id="gate" class="gate" hidden>
-    <h2 id="gate-title">Sign in</h2>
-    <p class="sub">The same account as in the program. One account has one vote on each idea.</p>
-    <div id="name-row" hidden><label for="name">Player name</label><input id="name" type="text" autocomplete="nickname" maxlength="24"></div>
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="email" required>
-    <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required minlength="8">
-    <div class="gate-row"><button class="btn" type="submit" id="gate-go">Sign in</button>
-      <button type="button" class="linkish" id="mode">Create an account</button></div>
-    <p class="status" id="gate-note" role="status"></p>
-  </form>
-
+<main id="main">
+<div class="head">
+  <div class="wrap">
+    <h1>Ideas</h1>
+    <p class="lead">Tell me what Retro Companion should do next, or which game it should learn, and vote for the ideas of others. The most wanted ones are built first.</p>
+  </div>
+  <div class="horizon"></div>
+</div>
+<div class="wrap body igrid">
   <div id="ideas" aria-live="polite"><p class="status">Loading the list</p></div>
 
-  <form id="send" class="gate send">
-    <h2>Suggest a feature</h2>
-    <p class="sub">One idea at a time. I read each one before it shows up for everyone.</p>
-    <label for="title">Title</label>
-    <input id="title" type="text" required minlength="6" maxlength="80">
-    <label for="text">What should it do, and why would it help?</label>
-    <textarea id="text" rows="4" maxlength="600"></textarea>
-    <button class="btn" type="submit">Send the idea</button>
-    <p class="status" id="send-note" role="status"></p>
-  </form>
+  <div class="iside">
+    <p class="card who status"><span id="who"></span>
+      <button type="button" class="linkish" id="sign-in">Sign in</button>
+      <button type="button" class="linkish" id="sign-out" hidden>Sign out</button></p>
+
+    <form id="gate" class="card gate" hidden>
+      <h2 id="gate-title">Sign in</h2>
+      <p class="sub">The same account as in the program. One account has one vote on each idea.</p>
+      <div id="name-row" hidden><label for="name">Player name</label><input id="name" type="text" autocomplete="nickname" maxlength="24"></div>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required minlength="8">
+      <div class="gate-row"><button class="btn small" type="submit" id="gate-go">Sign in</button>
+        <button type="button" class="linkish" id="mode">Create an account</button></div>
+      <p class="status" id="gate-note" role="status"></p>
+    </form>
+
+    <form id="send" class="card gate">
+      <h2>Suggest a feature or a game</h2>
+      <p class="sub">One idea at a time. I read each one before it shows up for everyone.</p>
+      <label for="title">Title</label>
+      <input id="title" type="text" required minlength="6" maxlength="80">
+      <label for="text">What should it do, and why would it help?</label>
+      <textarea id="text" rows="4" maxlength="600"></textarea>
+      <button class="btn small" type="submit">Send the idea</button>
+      <p class="status" id="send-note" role="status"></p>
+    </form>
+  </div>
+</div>
 </main>
-<footer>
-  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners.
-    This site does not distribute ROMs.</p>
-  <p><a href="/">Home</a> · <a href="/guides">Guides</a> · <a href="/news">What's new</a> · <a href="/ideas">Ideas</a> · <a href="/support">Support</a> · <a href="/privacy">Privacy</a></p>
-</footer>
+<footer><div class="wrap">
+  <p>Retro Companion has no connection to Square Enix or Nintendo. Game names belong to their owners. This site does not distribute ROMs.</p>
+  <p><a href="/">Home</a><a href="/news">What's new</a><a href="/ideas">Ideas</a><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="https://github.com/Dieer2/RetroCompanion" rel="noopener">GitHub</a></p>
+</div></footer>
 <script src="/ideas.js" defer></script>
 <script src="/motion.js" defer></script>
 <script src="/hit.js" defer></script>
