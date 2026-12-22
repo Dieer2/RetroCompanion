@@ -44,6 +44,19 @@ LISTS = ("ach", "log")  # the modules that scroll and share the free room
 MINW, MAXW = 260, 720  # width of the free window
 
 
+NO_STEP = {"id": "", "ch": "", "title": "", "lines": ()}       # what is shown of a game without a walkthrough
+
+
+class NoWin:
+    """Stands in for the overlay's window when only the achievement cards are wanted."""
+
+    def call(self, *a):
+        pass
+
+    call_raw = place = call
+    destroy = call
+
+
 class Ctx:
     """What a plugin gets alongside the state when asked for a view."""
 
@@ -74,7 +87,7 @@ def map_spec(spec, bases):
 
 class Overlay:
     def __init__(self, host, plugin, progress, ui, save_ui, on_close, ach=None, modules=(), log=None,
-                 look=None, dock=None, later=None, area=None):
+                 look=None, dock=None, later=None, area=None, cards=False):
         self.host = host            # webui.Shell: makes the windows
         self.later = later or (lambda secs, fn: None)
         self.dock = dock            # (x, y, w, h): the strip beside the game's window; None = a free column
@@ -100,13 +113,18 @@ class Overlay:
         self._toast_n = 0           # counts announcements, so an old timer does not end a newer one
         self.info = []              # lines the library adds to the stats module (play time, last save)
         self.info_short = ""
+        self.played = ""            # play time of this game, for the bar at the top
         self.bases = {}             # map key -> (rows, palette), handed to the window when it asks
         self._sent = None
         self._height = 0
         self.atlas = None
         self.popwin = None          # the pop-up's own window (free layout only)
-        self.win = host.overlay_window(self, self.geometry(120))
-        self.render()
+        self.win = NoWin() if cards else host.overlay_window(self, self.geometry(120))
+        try:
+            self.render()
+        except Exception:                   # a fault of a plugin must not leave an empty window behind
+            self.win.destroy()
+            raise
 
     # -- window ----------------------------------------------------------------
     def width(self):
@@ -216,7 +234,7 @@ class Overlay:
         pr, steps = self.progress, self.p.steps
         cur = pr.current()
         idx = (cur if self.view is None else self.view) if idx is None else idx
-        return Ctx(steps[idx], idx, self.show["zoom"], cur,
+        return Ctx(steps[idx] if steps else NO_STEP, idx, self.show["zoom"], cur,
                    frozenset(s["id"] for i, s in enumerate(steps) if pr.is_done(i)), frozenset(pr.seen))
 
     # -- events --------------------------------------------------------------
@@ -257,6 +275,8 @@ class Overlay:
             return
         steps = self.p.steps
         shown = self.progress.current() if self.view is None else self.view
+        if not steps and a in ("next", "prev", "done"):
+            return
         if a == "quit":
             self.close()
             self.on_close()
@@ -301,10 +321,11 @@ class Overlay:
             if w is not None:
                 w.destroy()
 
-    def set_info(self, lines, short=""):
-        """Lines from the library for the stats module (short: one line for its compact form)."""
-        if list(lines) != self.info or short != self.info_short:
-            self.info, self.info_short = list(lines), short
+    def set_info(self, lines, short="", played=""):
+        """Lines from the library for the stats module (short: one line for its compact form) and the
+        play time for the bar at the top."""
+        if (list(lines), short, played) != (self.info, self.info_short, self.played):
+            self.info, self.info_short, self.played = list(lines), short, played
             self.render()
 
     def update(self, conn, state, msg=""):
@@ -325,6 +346,9 @@ class Overlay:
         rows = []
         if g is not None:
             dot = "pos"
+        elif p.kind != "retroarch":
+            dot = "muted"
+            rows.append(R("meta", "The game is not running. Paging by hand works" if p.steps else "The game is not running"))
         elif self.conn == "nostate":
             dot = "muted"
             rows.append(R("meta", "Connected. Load a save or start a game"))
@@ -336,9 +360,9 @@ class Overlay:
             dot = "neg"
             rows.append(R("meta", "No connection to RetroArch. Paging by hand works. "
                                   "In RetroArch: Settings > Network > Network Commands = ON"))
-        rows.append(R("meta", step.get("ch", "") + ("  ·  done" if self.progress.is_done(idx) else ""),
+        rows.append(R("meta", step.get("ch", "") + ("  ·  done" if p.steps and self.progress.is_done(idx) else ""),
                       T.S2 if rows else 0))
-        rows.append(R("title", step["title"], 2))
+        rows.append(R("title", step["title"] or p.title, 2))
         for i, ln in enumerate(step["lines"]):
             rows.append(R("body", ln, T.S2 if i == 0 else T.S1))
         for i, ln in enumerate(x for x in pv.get("nav", ()) if x):
@@ -351,14 +375,14 @@ class Overlay:
         nav = sh.get("nav") or next((x for x in reversed(pv.get("nav", ())) if x), "")
         srows = [R("mono", nav, 0)] if nav and g is not None else []
         if g is None:
-            srows.append(R("meta", {"nostate": "Load a save or start a game", "nocore": "No memory data from RetroArch"}.get(
+            srows.append(R("meta", "The game is not running" if p.kind != "retroarch" else {"nostate": "Load a save or start a game", "nocore": "No memory data from RetroArch"}.get(
                 self.conn, "No connection to RetroArch"), 0))
         srows += [R("warn", ln, T.S1) for ln in pv.get("warn", ())]
         if self.view is not None:
             srows.append(R("link", "Browsing. Back to the current step (A)", T.S1, "auto"))
-        out.append(("guide", "Step %d of %d" % (idx + 1, len(p.steps)), rows, dot,
-                    ("flag", "%d/%d  %s" % (idx + 1, len(p.steps), step["title"]), srows, dot),
-                    (("left", "prev"), ("right", "next"), ("check", "done"))))
+        out.append(("guide", "Step %d of %d" % (idx + 1, len(p.steps)) if p.steps else "Game", rows, dot,
+                    ("flag", "%d/%d  %s" % (idx + 1, len(p.steps), step["title"]) if p.steps else p.title, srows, dot),
+                    (("left", "prev"), ("right", "next"), ("check", "done")) if p.steps else ()))
 
         rows, short = [], None
         if "tracker" in self.modules and self.show["tracker"] and self.ach is not None:
@@ -477,7 +501,7 @@ class Overlay:
         return {"fs": self.fsize, "dock": bool(self.dock), "cols": self.dock_cols(), "modules": mods,
                 "tips": self.tips, "sound": self.ui.get("sound", True), "title": self.p.title,
                 "accent": self.p.accent, "theme": T.NAME, "tracker": "tracker" in self.modules, "show": self.show,
-                "width": self.width()}
+                "width": self.width(), "played": self.played, "clock": time.strftime("%H:%M")}
 
     def render(self, force=False):
         if self.closed:

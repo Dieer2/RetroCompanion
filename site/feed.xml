@@ -7,6 +7,13 @@
   <description>New versions of Retro Companion, the free library for old games, with new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.17</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-22 Version 0.17</guid>
+    <pubDate>Tue, 22 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;Free games: 67 of them, installed with one click and deleted with another. Spacewar! of 1962, Colossal Cave, Zork I to III, adventures such as Beneath a Steel Sky, NetHack, Freedoom, SuperTux, OpenTTD, homebrew for the NES and the Game Boy, and arcade games of the seventies and eighties. Each comes from its maker&#x27;s own address, and your saves stay when you delete it&lt;/li&gt;&lt;li&gt;Add a game: any game on this computer can stand in the library beside the built-in ones. It can be a Windows program, a file for ScummVM, DOSBox or another program, or a page made for the browser. Play time is counted&lt;/li&gt;&lt;li&gt;The overlay shows the play time of the game and the clock at its top&lt;/li&gt;&lt;li&gt;For people who make games: a developer kit for Godot 4, web pages and Python. A game made with it can show its achievements, steps and notes in the overlay&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.16</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-22 Version 0.16</guid>

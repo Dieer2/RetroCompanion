@@ -1,6 +1,6 @@
 # Retro Companion
 
-A game library with live walkthrough overlays for RetroArch. Pick a game, press PLAY, and an
+A game library with live walkthrough overlays for RetroArch, and a place for your other games too. Pick a game, press PLAY, and an
 always-on-top overlay follows what happens in the game by reading its memory: next step,
 route on a live map, enemy stats in battle, your own stats.
 
@@ -37,10 +37,35 @@ Windows 11, and usually there on Windows 10). To get a single `RetroCompanion.ex
 You can also start a game in RetroArch yourself; a supported game is detected and its
 overlay opens on its own.
 
+## Other games
+
+"Add a game" under the library puts any game on this computer beside the built-in ones. There are
+three ways to start one:
+
+- **A program**: the game is a Windows program of its own.
+- **A file for another program**: an interpreter or an emulator opens the game's file. The companion
+  knows how ScummVM (choose any file in the game's folder) and DOSBox (choose the game's .exe, .com or
+  .bat) want to be started; for any other program the field "What the program
+  is started with" says it (`{file}` is the game's file, `{folder}` its folder).
+- **A page**: a game or an emulator made for the browser, from a folder on this computer or from an
+  https address. It opens in a window of the companion. What it saves in its page is kept in
+  `~/RetroCompanion/webview`. Closing the library closes this window as well.
+
+Play time is counted while the game runs, also when a small launcher starts it and then ends. A game
+made with the **developer kit** reports more: achievements, steps, saves, and what the overlay shows
+(see `sdk/README.md`; kits for Godot 4, web pages and Python). Its achievements are shown and kept on this
+computer, but they do not count for your level: only the games that come with the program do, since
+anybody can write such a description. The games you add are never sent to the server.
+
+A game gets one address on this computer (127.0.0.1) with a new random key at every start. Nothing
+listens until the first such game is started, and nothing is reachable from outside.
+
 ## Overlay keys
 
-With the overlay focused, or on Windows with Ctrl+Shift held while RetroArch is the active
-window (the shortcuts are left alone in every other program, and when no overlay is open):
+The bar at the top of the overlay shows the play time of the game and the time of day.
+
+With the overlay focused, or on Windows with Ctrl+Shift held while RetroArch (or the program of a game
+you added) is the active window (the shortcuts are left alone in every other program, and when no overlay is open):
 
 | Key | Action |
 | --- | --- |
@@ -152,6 +177,27 @@ players have asked for: planned, open for votes, done. Anyone with an account ca
 one and vote; one account has one vote on each idea. A new idea is read by the maintainer
 before everyone sees it. On the server: `python app.py idea` lists them,
 `idea <id> <status> [answer]` reviews one, `idea add <title> <text> [status]` adds one.
+
+## Free games
+
+"Free games" under the library lists games whose owners give them away, or whose licence lets anyone have
+them: 67 at the moment, from Spacewar! (1962) and Zork to OpenTTD and Freedoom. One click installs a game,
+another deletes it; what you saved stays in `~/RetroCompanion/saves`.
+
+- Nothing is packed into the program. A game is fetched from its maker's own address when you install it, and
+  its SHA-256 must be the one in the list (`games/free_files.py`), or it is thrown away.
+- Five small packages come from our own server (`site/files`), because there is nothing ready to play to link
+  to: Zork I-III, Colossal Cave Adventure and Spacewar!. Their pages, the Z-machine and the PDP-1 were written
+  for this program (`free/`); `tools/make_packages.py` puts them together.
+- Emulators and interpreters (ScummVM, Crispy Doom, Ironwail, MAME, mGBA) are fetched with the first game that
+  needs them and deleted with the last one.
+- The arcade games were given to mamedev.org for free, non-commercial use, on that site only. The program
+  asks before each one, fetches it from there and never keeps a copy anywhere else.
+- Free games have play time and an overlay; they do not count for your level and are not sent to the server.
+
+To add a game: an entry in `games/free.py`, then `python tools/make_free.py <download folder>`, which fetches
+every file once and writes down its size and SHA-256. Only games with a licence or a statement of the owner that
+allows it: "abandoned" is not a licence. `tests/test_free.py` checks the list and the installer without a network.
 
 ## Where things are stored
 
@@ -280,6 +326,14 @@ A plugin provides:
 The platform does the rest: finding and launching RetroArch, detection, polling, the
 overlay window, map drawing, progress, play time.
 
+A game that does not run in RetroArch needs no plugin: it describes itself in a
+`retrocompanion.json` (see `sdk/README.md`). To make such a game part of the program, so that its
+achievements count, a module in `games/` defines `PLUGIN = HostedGame({...}, counted=True)` with the
+same description (`companion/hosted.py`).
+
+`tests/test_hosted.py` tests all of this without any game data; with `GODOT` set to a Godot 4 console
+program it tries the Godot kit too.
+
 ## Building and releases
 
 `build_exe.bat` builds `dist\RetroCompanion.exe` on your own Windows machine. The published
@@ -295,5 +349,6 @@ so it runs locally, not in the build.
 ## License
 
 MIT, see `LICENSE`. The DieerGames name and logo (`site/img/dieergames.png`) are not part of
-that grant: use your own mark in a fork. Game names belong to their owners. No game data is
+that grant: use your own mark in a fork. The packages in `site/files` and the pictures in
+`companion/web/free` belong to the games they show and keep those licences. Game names belong to their owners. No game data is
 in this repository.

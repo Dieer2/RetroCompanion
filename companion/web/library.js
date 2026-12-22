@@ -54,9 +54,11 @@ function drawSide() {
       ${x.box ? `<div class="thumb"><img data-img="${esc(x.box)}" hidden alt=""></div>`
               : `<div class="thumb blank">${esc(x.title[0])}</div>`}
       <div><div class="t">${esc(x.title)}</div>
-        <div class="s">${x.running ? `<span class="dot pos"></span>Running` : x.finished ? "Finished" : x.pct + "% of the walkthrough"}</div></div>
+        <div class="s">${x.running ? `<span class="dot pos"></span>Running` : x.finished ? "Finished" : x.steps ? x.pct + "% of the walkthrough" : "Played " + esc(x.played)}</div></div>
     </div>`).join(""));
   const p = M.profile;
+  part($("#add"), {view, id: addId, f: fetchLine()}, d => `<div class="link-row ${d.view === "add" && !d.id ? "sel" : ""}" role="button" tabindex="0" data-view="add">${icon("plus")}<span>Add a game</span></div>
+    <div class="link-row ${d.view === "free" ? "sel" : ""}" role="button" tabindex="0" data-view="free">${icon("download")}<span>Free games</span>${d.f ? `<span class="badge">${esc(d.f)}</span>` : ""}</div>`);
   part($("#me"), {p, view}, d => `
     <div class="av" style="--frame:${esc(d.p.frame || "transparent")}"><img class="pix" data-img="${esc(d.p.avatar)}" hidden alt=""></div>
     <div><div class="t">Level ${d.p.level} · ${esc(d.p.title)}</div>
@@ -92,10 +94,10 @@ function drawGame() {
     setTimeout(() => { if (entered === P.id) el.classList.remove("enter"); }, 1100);
   }
   part($("#g-hero"), {id: P.id, title: P.title, sub: P.sub, box: P.box, snap: P.snap, tp: P.titlepic, ban: P.banner,
-                      run: P.running, ov: P.overlay, fin: P.finished, share: P.share}, d => {
+                      run: P.running, ov: P.overlay, fin: P.finished, share: P.share, kind: P.kind, added: P.added, free: !!P.free, id2: P.id}, d => {
     const art = d.snap || d.tp;
     return `<div class="hero">
-      ${art ? `<div class="hero-art pix" data-img="${esc(art)}"></div>` : d.ban ? `<div class="hero-art map pix" data-img="${esc(d.ban)}" style="background-size:${8 * 16}px auto"></div>` : ""}
+      ${art ? `<div class="hero-art ${d.free ? "" : "pix"}" data-img="${esc(art)}"></div>` : d.ban ? `<div class="hero-art map pix" data-img="${esc(d.ban)}" style="background-size:${8 * 16}px auto"></div>` : ""}
       <div class="hero-fade"></div>
       <div class="hero-in">
         ${d.box ? `<img class="box" data-img="${esc(d.box)}" hidden alt="">` : ""}
@@ -106,7 +108,9 @@ function drawGame() {
             ${d.run ? `<button class="btn primary big" disabled><span class="running-dot"></span>Running</button>`
                     : `<button class="btn primary big" data-act="play">${icon("play")}Play</button>`}
             <button class="btn big" data-act="overlay">${icon("layers")}${d.ov ? "Close overlay" : "Overlay"}</button>
-            <button class="btn big ghost" data-act="rom">${icon("folder")}Choose ROM</button>
+            ${d.free ? `<button class="btn big ghost" data-act="free-page">${icon("download")}Free games</button>`
+              : d.added ? `<button class="btn big ghost" data-act="edit-game">${icon("gear")}Edit</button>`
+                      : `<button class="btn big ghost" data-act="rom">${icon("folder")}${d.kind === "retroarch" ? "Choose ROM" : "Choose the game"}</button>`}
             ${d.share ? `<button class="btn big ghost" data-act="share">${icon("share")}Share</button>` : ""}
             ${d.fin ? `<span class="badge-done">${icon("trophyf")}${esc(d.fin)}</span>` : ""}
           </div>
@@ -115,28 +119,34 @@ function drawGame() {
   });
   part($("#g-stats"), {pr: P.progress, a: P.ach, pt: P.points, t: P.playtime, tn: P.time_notes, l: P.last, s: P.save, sn: P.save_notes}, d => `
     <div class="stats">
-      <div class="stat"><div class="k">Walkthrough</div><div class="v num">${d.pr[0]} / ${d.pr[1]}</div>
-        <div class="bar"><i style="width:${d.pr[1] ? Math.round(100 * d.pr[0] / d.pr[1]) : 0}%"></i></div></div>
-      <div class="stat"><div class="k">Achievements</div><div class="v num">${d.a[0]} / ${d.a[1]}</div>
-        <div class="n">${d.pt[0].toLocaleString("en")} of ${d.pt[1].toLocaleString("en")} points</div></div>
+      ${d.pr[1] ? `<div class="stat"><div class="k">Walkthrough</div><div class="v num">${d.pr[0]} / ${d.pr[1]}</div>
+        <div class="bar"><i style="width:${d.pr[1] ? Math.round(100 * d.pr[0] / d.pr[1]) : 0}%"></i></div></div>` : ""}
+      ${d.a[1] ? `<div class="stat"><div class="k">Achievements</div><div class="v num">${d.a[0]} / ${d.a[1]}</div>
+        <div class="n">${d.pt[0].toLocaleString("en")} of ${d.pt[1].toLocaleString("en")} points</div></div>` : ""}
       <div class="stat"><div class="k">Play time</div><div class="v">${esc(d.t)}</div><div class="n">${d.tn.map(esc).join("<br>")}</div></div>
       <div class="stat"><div class="k">Last played</div><div class="v">${esc(d.l)}</div></div>
       <div class="stat"><div class="k">Last save</div><div class="v">${esc(d.s)}</div><div class="n">${d.sn.map(esc).join("<br>")}</div></div>
     </div>`);
   part($("#g-msg"), {m: P.message, e: P.error}, d => d.m ? `<div class="msg ${d.e ? "err" : ""}"><span class="dot ${d.e ? "neg" : "pos"}"></span>${esc(d.m)}</div>` : "");
-  part($("#g-tabs"), {tab, n: P.steps.length, a: P.ach}, d => [["walk", "Walkthrough", d.n + " steps"],
-    ["ach", "Achievements", d.a[0] + " / " + d.a[1]], ["about", "About", ""]].map(([k, t, s]) =>
+  const has = {walk: P.steps.length > 0, ach: P.ach[1] > 0, about: P.kind === "retroarch"};
+  if (!has[tab]) tab = ["walk", "ach", "about"].find(k => has[k]) || tab;
+  part($("#g-tabs"), {has, tab, n: P.steps.length, a: P.ach}, d => [["walk", "Walkthrough", d.n + " steps"],
+    ["ach", "Achievements", d.a[0] + " / " + d.a[1]], ["about", "About", ""]].filter(([k]) => d.has[k]).map(([k, t, s]) =>
     `<div class="tab ${d.tab === k ? "on" : ""}" data-tab="${k}">${t}${s ? `<small>${esc(s)}</small>` : ""}</div>`).join(""));
-  if (tab === "walk") part($("#g-tab"), {k: "walk", s: P.steps, open: [...opened]}, drawSteps);
-  else if (tab === "ach") part($("#g-tab"), {k: "ach", a: P.achs, n: P.ach, pts: P.points}, drawAchs);
+  if (!has[tab]) part($("#g-tab"), {k: "none"}, () => `<p class="text2" style="max-width:620px">This game has no walkthrough or achievements here. Play starts it, and its play time is counted while it runs.</p>`);
+  else if (tab === "walk") part($("#g-tab"), {k: "walk", s: P.steps, open: [...opened]}, drawSteps);
+  else if (tab === "ach") part($("#g-tab"), {k: "ach", a: P.achs, n: P.ach, pts: P.points, pin: P.pin}, drawAchs);
   else part($("#g-tab"), {k: "about", a: P.about, note: P.moby_note, tp: P.titlepic, snap: P.snap}, drawAbout);
-  part($("#g-rail"), {seen: P.seen, note: P.note, blurb: P.blurb, armed: resetArmed > Date.now()}, d => `
-    <div class="card"><h3>Where you are</h3><p>${esc(d.seen || "Not seen in a game yet. Start the game and the companion follows along")}</p></div>
-    ${d.blurb ? `<div class="card"><h3>About this guide</h3><p>${esc(d.blurb)}</p></div>` : ""}
+  part($("#g-rail"), {id: P.id, free: P.free, seen: P.seen, note: P.note, blurb: P.blurb, steps: P.steps.length, kind: P.kind, armed: resetArmed > Date.now()}, d => `
+    ${d.kind !== "retroarch" && !d.seen ? "" : `<div class="card"><h3>Where you are</h3><p>${esc(d.seen || "Not seen in a game yet. Start the game and the companion follows along")}</p></div>`}
+    ${d.blurb ? `<div class="card"><h3>${d.kind === "retroarch" ? "About this guide" : "About this game"}</h3><p>${esc(d.blurb)}</p></div>` : ""}
+    ${!d.free ? "" : `<div class="card"><h3>Keys</h3><p>${esc(d.free.keys)}</p></div>
+      <div class="card"><h3>A free game</h3><p>Licence: ${esc(d.free.licence)}${d.free.credit ? "<br>" + esc(d.free.credit) : ""}</p>
+        <p style="margin-top:8px"><span class="lnk" data-open-url="free:${esc(d.id)}">Its own page</span></p></div>`}
     <div class="card"><h3>Your game file</h3><p class="path">${esc(d.note)}</p></div>
-    <div class="card"><h3>Walkthrough progress</h3>
+    ${!d.steps ? "" : `<div class="card"><h3>Walkthrough progress</h3>
       <p style="margin-bottom:10px">Steps are ticked off by themselves while you play. Resetting clears what is ticked here; achievements stay.</p>
-      <button class="btn small ${d.armed ? "danger" : "ghost"}" data-act="reset">${d.armed ? "Click again to reset" : "Reset progress"}</button></div>`);
+      <button class="btn small ${d.armed ? "danger" : "ghost"}" data-act="reset">${d.armed ? "Click again to reset" : "Reset progress"}</button></div>`}`);
 }
 
 function drawSteps(d) {
@@ -154,7 +164,7 @@ function drawSteps(d) {
 
 function drawAchs(d) {
   let out = `<div class="ach-head"><span>${d.n[0]} of ${d.n[1]} earned · ${d.pts[0].toLocaleString("en")} of ${d.pts[1].toLocaleString("en")} points</span>
-    <span>Pin earned ones to show them on your profile</span></div>`;
+    <span>${d.pin ? "Pin earned ones to show them on your profile" : "Kept on this computer; a game you added does not count for your level"}</span></div>`;
   for (const a of d.a) {
     if (a.group !== null) out += `<div class="grp">${esc(a.group || "General")}<span>${a.got} of ${a.of}</span></div>`;
     const got = !!a.when;
@@ -165,7 +175,7 @@ function drawAchs(d) {
           <div class="pr num">${a.prog[0].toLocaleString("en")} / ${a.prog[1].toLocaleString("en")}</div>` : ""}</div>
       <div class="rt"><span>${got ? esc(a.date) : esc(a.grade)}${a.rare ? " · " + esc(a.rare) : ""}</span>
         <span class="pts num">+${a.points}</span>
-        ${got ? `<button class="ib pinb ${a.shown ? "on" : ""}" data-pin="${esc(a.id)}" title="${a.shown ? "Take it off your profile" : "Show it on your profile"}">${icon("star")}</button>` : `<span class="pinspace"></span>`}
+        ${!d.pin ? "" : got ? `<button class="ib pinb ${a.shown ? "on" : ""}" data-pin="${esc(a.id)}" title="${a.shown ? "Take it off your profile" : "Show it on your profile"}">${icon("star")}</button>` : `<span class="pinspace"></span>`}
       </div></div>`;
   }
   return out;
@@ -195,6 +205,8 @@ async function openView(v) {
   if (v === "game") { gameSkeleton(); drawGame(); return; }
   main.innerHTML = `<div class="page" id="p-${v}"><p class="muted">Loading</p></div>`;
   if (v === "profile") drawProfile(await api().profile());
+  else if (v === "add") drawAdd(await api().game_form(addId));
+  else if (v === "free") { F = await api().free_games(); drawFree(); }
   else if (v === "settings") drawSettings(await api().settings());
   else if (v === "news") drawNews(await api().news());
   else if (v === "ideas") { const r = await api().ideas(); drawIdeas(null, r.signed_in); }
@@ -290,6 +302,132 @@ function drawSettings(s) {
   ra.oninput = () => { clearTimeout(t); t = setTimeout(async () => showCheck(await api().check_ra(ra.value)), 300); };
 }
 function showCheck(c) { const el = $("#s-check"); if (el) { el.textContent = c.text; el.style.color = c.error ? "var(--neg)" : ""; } }
+
+// ---- the free games: fetching and deleting them
+let F = null, freeGroup = "", freeFind = "";
+const fetching = () => Object.entries((M && M.fetch) || {}).filter(([, j]) => j.state !== "failed");
+function fetchLine() {
+  const f = fetching(), now = f.find(([, j]) => j.state !== "waiting");
+  return !now ? "" : now[1].state === "unpacking" ? "Unpacking" : now[1].pct + "%" + (f.length > 1 ? " +" + (f.length - 1) : "");
+}
+function drawFree() {
+  const el = pageEl("free");
+  if (!el || !F) return;
+  if (!$("#f-list", el)) {
+    el.classList.add("wide");
+    el.innerHTML = `<h1>Free games</h1>
+      <p class="lead">Games whose owners give them away, or whose licence lets anyone have them. Installing fetches one from its maker's own address; deleting it gives the room back and keeps your saves.</p>
+      <div class="f-bar"><div id="f-groups" class="chips"></div><input class="input" id="f-find" placeholder="Search" aria-label="Search" value="${esc(freeFind)}"></div>
+      <div id="f-list" class="f-list"></div><p class="muted" id="f-room" style="font-size:12px;margin-top:24px"></p>`;
+    $("#f-find", el).oninput = e => { freeFind = e.target.value; drawFree(); };
+  }
+  const names = [...new Set(F.games.map(g => g.group))], have = F.games.filter(g => g.state === "here" || g.state === "newer").length;
+  part($("#f-groups"), {names, freeGroup, have, n: F.games.length}, d => [["", "All", d.n], ["+", "Installed", d.have], ...d.names.map(n => [n, n, 0])].map(([k, t, n]) =>
+    `<button class="chip-b ${d.freeGroup === k ? "on" : ""}" aria-pressed="${d.freeGroup === k}" data-group="${esc(k)}">${esc(t)}${n || k === "+" ? `<small>${n}</small>` : ""}</button>`).join(""));
+  const find = freeFind.trim().toLowerCase();
+  const list = F.games.map(g => ({...g, job: M.fetch[g.id] || null})).filter(g => (!freeGroup || (freeGroup === "+" ? g.state === "here" || g.state === "newer" || g.job : g.group === freeGroup))
+    && (!find || (g.title + " " + g.publisher + " " + g.year + " " + g.blurb).toLowerCase().includes(find)));
+  // cards stay in place while a download moves: only what changed is drawn again
+  const box = $("#f-list"), ids = list.map(g => g.id).join();
+  if (box.dataset.ids !== ids) {
+    box.dataset.ids = ids; forget("fc-");
+    box.innerHTML = list.map(g => `<article class="f-card" id="fc-${esc(g.id)}"></article>`).join("") || `<p class="muted">Nothing here${find ? " with that name" : " yet"}</p>`;
+  }
+  for (const g of list) part($("#fc-" + g.id), {g, armed: freeArmed === g.id}, freeCard);
+  $("#f-room").textContent = `${F.used ? "The free games take up " + F.used + ". " : ""}${F.free} free on the disk. They are kept in ${F.folder}`;
+}
+let freeArmed = "";
+function freeCard({g, armed}) {
+  const j = g.job, failed = j && j.state === "failed", busy = j && !failed, here = g.state === "here" || g.state === "newer";
+  const b = (act, text, cls) => `<button class="btn small ${cls || ""}" data-free="${act}" data-id="${esc(g.id)}">${text}</button>`;
+  return `<div class="f-pic" style="--accent:${esc(g.accent || "#9a86d8")}">${g.pic ? `<img src="${esc(g.pic)}" loading="lazy" alt="">` : `<span>${esc(g.title)}</span>`}</div>
+    <div class="f-in"><h3>${esc(g.title)}</h3><div class="by">${esc([g.year, g.publisher].filter(Boolean).join(" · "))}</div>
+      <p>${esc(g.blurb)}</p>
+      ${failed ? `<p class="neg f-err">${esc(j.error)}</p>` : ""}
+      ${busy ? `<div class="bar"><i style="width:${j.state === "unpacking" ? 100 : j.pct}%"></i></div>` : ""}
+      <div class="f-foot">${busy ? `<span>${j.state === "waiting" ? "Waiting" : j.state === "unpacking" ? "Unpacking" : j.pct + "% of " + esc(g.get)}</span>${b("stop", "Cancel", "ghost")}`
+        : here ? `<span>${g.state === "newer" ? "A newer version is here" : "Installed, " + esc(g.disk)}</span>${b("drop", armed ? "Click again to delete" : "Delete", "ghost" + (armed ? " danger" : ""))}${g.state === "newer" ? b("get", "Update") : ""}${b("play", "Play", "primary")}`
+        : `<span title="${esc(g.licence)}">${esc(g.get)}${g.engine ? `, with ${esc(g.engine)}` : ""}<br>${esc(g.licence)}</span>${b("get", failed ? "Try again" : "Install")}`}</div></div>`;
+}
+async function freeAct(act, id) {
+  const g = F.games.find(x => x.id === id);
+  let err = "";
+  if (act === "get" && g.accept && g.state !== "newer") {      // its page asks for this before every download
+    dialog(`<h2>${esc(g.title)}</h2><p class="note">${esc(g.accept)}</p><p class="note">By installing it you confirm that these files are for non-commercial use only. <span class="lnk" data-open-url="free:${esc(id)}">The page of mamedev.org</span></p>
+      <div class="foot"><span class="m"></span><button class="btn ghost" data-act="close-dlg">Cancel</button><button class="btn primary" data-free="agree" data-id="${esc(id)}">Agree and install</button></div>`);
+    return;
+  }
+  if (act === "agree") { closeDialog(); act = "get"; }
+  if (act === "get") err = await api().free_get(id);
+  else if (act === "stop") await api().free_stop(id);
+  else if (act === "drop") {
+    if (freeArmed !== id) { freeArmed = id; setTimeout(() => { if (freeArmed === id) { freeArmed = ""; drawFree(); } }, 4000); return drawFree(); }
+    freeArmed = "";
+    err = await api().free_delete(id);
+  } else if (act === "play") { await api().select(id); opened.clear(); await openView("game"); return api().play(); }
+  await freshFree(err && [id, err]);
+}
+async function freshFree(err) {
+  F = await api().free_games();
+  drawFree();
+  if (err) { const c = $("#fc-" + err[0] + " .f-foot"); if (c) c.insertAdjacentHTML("beforebegin", `<p class="neg f-err">${esc(err[1])}</p>`); }
+}
+
+// ---- add a game, or change one that was added
+let addId = null, G = null;
+const KIND = {
+  exe: ["A program", "The game is a Windows program of its own", "The game's program"],
+  program: ["A file for another program", "An interpreter or an emulator opens the game's file. For ScummVM choose any file in the game's folder, for DOSBox the game's .exe, .com or .bat", "The game's file"],
+  web: ["A page", "A game or an emulator that runs in a browser: a file on this computer or an https address", "The page, or its https address"],
+};
+function drawAdd(f) {
+  const el = pageEl("add");
+  if (!el) return;
+  G = f;
+  const pick = (id, what, value, note) => `<div class="row" style="flex-wrap:nowrap"><input class="input" id="a-${id}" style="flex:1" value="${esc(value)}">
+    <button class="btn" data-pick="${id}" data-what="${what}">Browse</button></div>${note ? `<small class="muted">${note}</small>` : ""}`;
+  el.innerHTML = `<h1>${f.id ? "Change " + esc(f.title) : "Add a game"}</h1>
+    <p class="lead">Any game on this computer can stand in the library. Play starts it and its play time is counted. A game made with the developer kit also brings its achievements and its own overlay.</p>
+    <div class="form-grid">
+      <div>${Object.entries(KIND).map(([k, [t, n]]) => `<label class="radio"><input type="radio" name="kind" value="${k}" ${f.kind === k ? "checked" : ""}>
+        <span>${t}<small>${n}</small></span></label>`).join("")}</div>
+      <div class="field"><span>${KIND[f.kind][2]}</span>${pick("file", "file", f.file)}</div>
+      ${f.kind === "program" ? `<div class="field"><span>The program that opens it</span>${pick("program", "program", f.program)}</div>` : ""}
+      ${f.kind === "web" ? "" : `<div class="field"><span>What the program is started with</span><input class="input mono" id="a-args" value="${esc(f.args)}">
+        <small class="muted">${f.kind === "program" ? "{file} is the game's file, {folder} its folder. Left empty, the companion uses what the program is known to need" : "Usually nothing"}</small></div>`}
+      <div class="field"><span>Title</span><input class="input" id="a-title" maxlength="80" value="${esc(f.title)}"></div>
+      <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="field" style="flex:1"><span>Made or published by (optional)</span><input class="input" id="a-publisher" maxlength="80" value="${esc(f.publisher)}"></div>
+        <div class="field" style="width:120px"><span>Year (optional)</span><input class="input" id="a-year" maxlength="4" value="${esc(f.year)}"></div></div>
+      <div class="field"><span>Picture (optional)</span>${pick("picture", "picture", f.picture, "PNG, JPG or WebP, best in the shape of a box: 3 wide, 4 tall")}</div>
+      ${f.described ? `<p class="text2" style="margin:0;font-size:13px">This game comes with a description of its own (retrocompanion.json): its achievements and steps are taken from there.</p>` : ""}
+      ${f.notes.length ? `<pre class="info" style="color:var(--neg)">${esc(f.notes.join("\n"))}</pre>` : ""}
+      <div class="row"><button class="btn primary" data-act="save-game">${f.id ? "Save" : "Add to the library"}</button>
+        ${f.id ? `<button class="btn ghost danger" data-act="remove-game" id="a-remove">Remove from the library</button>` : ""}
+        <span class="neg" id="a-msg" style="font-size:13px"></span></div>
+    </div>`;
+  el.querySelectorAll("input[name=kind]").forEach(r => { r.onchange = () => drawAdd({...readAdd(), kind: r.value, args: ""}); });
+  $("#a-file", el).onchange = () => gameFile($("#a-file").value.trim());
+}
+function readAdd() {
+  const v = (k, old) => { const e = $("#a-" + k); return e ? e.value.trim() : old || ""; };
+  const f = {...G};
+  for (const k of ["file", "program", "args", "title", "publisher", "year", "picture"]) f[k] = v(k, f[k]);
+  return f;
+}
+async function gameFile(path) {                 // a file was chosen: its folder may say what the game is
+  const f = readAdd(), got = await api().game_form(null, f.kind, path);
+  if (got.described) return drawAdd({...f, ...got, id: f.id, program: f.program, args: f.args, picture: f.picture});
+  drawAdd({...f, file: path, title: f.title || got.title, notes: got.notes, described: false});
+}
+async function pickFile(id, what) {
+  const p = await api().browse_game(what, G.kind);
+  if (!p) return;
+  if (id === "file") return gameFile(p);
+  const f = readAdd();
+  f[id] = p;
+  if (id === "program" && !f.args) f.args = await api().program_args(p);
+  drawAdd(f);
+}
 
 function drawNews(news) {
   const el = pageEl("news");
@@ -428,12 +566,15 @@ async function openShare() {
 
 // ---------------------------------------------------------------- clicks
 document.addEventListener("click", async ev => {
-  const t = ev.target.closest("[data-game],[data-view],[data-act],[data-tab],[data-tick],[data-open],[data-pin],[data-shop],[data-chime],[data-form],[data-av],[data-vote],[data-open-url],#me");
+  const t = ev.target.closest("[data-free],[data-group],[data-pick],[data-game],[data-view],[data-act],[data-tab],[data-tick],[data-open],[data-pin],[data-shop],[data-chime],[data-form],[data-av],[data-vote],[data-open-url],#me");
   if (!t) { if (ev.target.id === "scrim") closeDialog(); return; }
   const d = t.dataset;
   if (t.id === "me") return openView("profile");
   if (d.game) { opened.clear(); $("#main").scrollTop = 0; await api().select(d.game); if (view !== "game") openView("game"); return; }
-  if (d.view) return openView(d.view);
+  if (d.free) return freeAct(d.free, d.id);
+  if ("group" in d) { freeGroup = d.group; return drawFree(); }
+  if (d.pick) return pickFile(d.pick, d.what);
+  if (d.view) { addId = null; freeFind = ""; return openView(d.view); }
   if (d.tab) { tab = d.tab; api().tab(tab); drawGame(); return; }
   if (d.tick) { ev.stopPropagation(); return api().toggle_step(+d.tick); }
   if (d.open) { const i = +d.open; opened.has(i) ? opened.delete(i) : opened.add(i); return drawGame(); }
@@ -456,7 +597,22 @@ document.addEventListener("click", async ev => {
       const r = await api().play();
       if (r === "rom") await api().choose_rom(true);
       else if (r === "settings") openView("settings");
+      else if (r === "edit") { addId = M.sel; openView("add"); }
       return;
+    }
+    case "free-page": freeGroup = ""; freeFind = M.page.title; return openView("free");
+    case "edit-game": addId = M.sel; return openView("add");
+    case "save-game": {
+      const err = await api().save_game(readAdd());
+      if (err) { $("#a-msg").textContent = err; return; }
+      return openView("game");
+    }
+    case "remove-game": {
+      const b = $("#a-remove");
+      if (!b.dataset.armed) { b.dataset.armed = 1; b.textContent = "Click again to remove"; $("#a-msg").textContent = ""; return; }
+      const err = await api().remove_game(G.id);
+      if (err) { $("#a-msg").textContent = err; return; }
+      return openView("game");
     }
     case "rom": return api().choose_rom(false);
     case "overlay": return api().toggle_overlay();
@@ -509,7 +665,9 @@ window.RC = {
     if (was && was.theme !== m.theme) { forget(""); }
     drawSide();
     if (view === "game") drawGame();
-    else if (view === "profile" && was && JSON.stringify(was.profile) !== JSON.stringify(m.profile)) api().profile().then(drawProfile);
+    else if (view === "free" && was && JSON.stringify(was.fetch) !== JSON.stringify(m.fetch)) {
+      if (Object.keys(was.fetch).join() !== Object.keys(m.fetch).join()) freshFree(); else drawFree();
+    } else if (view === "profile" && was && JSON.stringify(was.profile) !== JSON.stringify(m.profile)) api().profile().then(drawProfile);
   },
   event(tag, data) {
     if (tag === "profile" && view === "profile") api().profile().then(drawProfile);

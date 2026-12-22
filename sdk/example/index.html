@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The last lamplighter</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0b0a12; color: #d8cfb8; font: 16px/1.4 Georgia, serif; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+canvas { width: min(96vw, 960px); image-rendering: pixelated; }
+p { margin: 12px 0 0; }
+</style>
+<canvas id="c" width="320" height="120"></canvas>
+<p id="say"></p>
+<script src="companion.js"></script>
+<script>
+// The example of the developer kit. Every line that talks to the library starts with "Companion."
+const c = document.getElementById("c").getContext("2d"), say = document.getElementById("say");
+const LAMPS = 9, CAN = 4, NIGHT = 90, X = i => 48 + i * 30;
+const keys = {};
+let total = +(localStorage.getItem("lamplighter_total") || 0);
+let g, last = 0, told = "";
+
+function night() { g = {x: 24, oil: CAN, lit: Array(LAMPS).fill(false), left: NIGHT, wind: 6, over: ""}; }
+
+function tell(text) { say.textContent = text; }
+
+function report() {                             // once a second at most: only when something changed
+  const lit = g.lit.filter(Boolean).length;
+  const view = {location: "The street", stats: `${lit} of ${LAMPS} lamps · oil ${g.oil} of ${CAN}`,
+    party: [{text: `Night, ${Math.ceil(g.left / 10) * 10} s left`, value: Math.ceil(g.left / 10) * 10, of: NIGHT, low: g.left < 20}],
+    nav: [g.oil ? "Nearest dark lamp: " + where() : "Oil: the barrel, at the left end"]};
+  const key = JSON.stringify(view);
+  if (key !== told) { told = key; Companion.display(view, `${lit} of ${LAMPS} lamps lit`); }
+}
+function where() {
+  const dark = g.lit.map((on, i) => on ? null : X(i)).filter(x => x !== null).sort((a, b) => Math.abs(a - g.x) - Math.abs(b - g.x))[0];
+  return dark === undefined ? "none" : Math.abs(dark - g.x) < 8 ? "here" : dark < g.x ? "to the left" : "to the right";
+}
+
+function act() {
+  if (g.over) { night(); tell(""); return; }
+  if (g.x < 22) { if (g.oil < CAN) { g.oil = CAN; Companion.step("oil"); Companion.saved(`${total} lamps in all`); tell("The can is full."); } return; }
+  const i = g.lit.findIndex((on, i) => !on && Math.abs(X(i) - g.x) < 8);
+  if (i < 0) return;
+  if (!g.oil) { tell("The can is empty."); Companion.unlock("in_the_dark"); return; }
+  g.oil--; g.lit[i] = true; total++;
+  localStorage.setItem("lamplighter_total", total);
+  Companion.unlock("first_light");
+  Companion.step("first");
+  Companion.progress("thirty", total);
+  if (g.lit.every(Boolean)) {
+    Companion.unlock("all_nine");
+    Companion.step("all");
+    Companion.finished();
+    g.over = "All nine burn. Space for another night.";
+  }
+}
+
+function tick(t) {
+  const dt = Math.min(0.1, (t - last) / 1000 || 0); last = t;
+  if (!g.over) {
+    g.x = Math.max(12, Math.min(308, g.x + ((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0)) * 60 * dt));
+    g.left -= dt; g.wind -= dt;
+    if (g.wind < 0) {
+      g.wind = 7 + Math.random() * 6;
+      const on = g.lit.map((v, i) => v ? i : -1).filter(i => i >= 0);
+      if (on.length) { const i = on[Math.floor(Math.random() * on.length)]; g.lit[i] = false; Companion.note(`The wind took lamp ${i + 1}`); }
+    }
+    if (g.left <= 0) g.over = "Dawn. Space for another night.";
+  }
+  if (g.over) tell(g.over);
+  draw(); report();
+  requestAnimationFrame(tick);
+}
+
+function draw() {
+  const dawn = Math.max(0, 1 - g.left / 20);
+  c.fillStyle = `rgb(${16 + 60 * dawn},${15 + 34 * dawn},${28 + 30 * dawn})`; c.fillRect(0, 0, 320, 120);
+  c.fillStyle = "#1c1826"; for (let i = 0; i < 8; i++) c.fillRect(i * 42 - 6, 44 - i * 7 % 17, 36, 60);
+  c.fillStyle = "#2a2434"; c.fillRect(0, 100, 320, 20);
+  c.fillStyle = "#6b4a2b"; c.fillRect(6, 86, 11, 14);
+  g.lit.forEach((on, i) => {
+    if (on) { const r = c.createRadialGradient(X(i), 62, 1, X(i), 62, 30); r.addColorStop(0, "#f7d98acc"); r.addColorStop(1, "#f7d98a00"); c.fillStyle = r; c.fillRect(X(i) - 30, 32, 60, 68); }
+    c.fillStyle = "#4a4356"; c.fillRect(X(i) - 1, 66, 2, 34); c.fillRect(X(i) - 3, 57, 6, 9);
+    c.fillStyle = on ? "#fff2c4" : "#15121d"; c.fillRect(X(i) - 2, 58, 4, 7);
+  });
+  c.fillStyle = "#d8cfb8"; c.fillRect(g.x - 2, 82, 5, 5);
+  c.fillStyle = "#7c5f8f"; c.fillRect(g.x - 3, 87, 7, 13);
+  c.fillStyle = "#e9bf55"; for (let i = 0; i < g.oil; i++) c.fillRect(8 + i * 5, 8, 3, 6);
+  c.fillStyle = "#8a8298"; c.fillRect(230, 10, 80, 2); c.fillStyle = "#d8cfb8"; c.fillRect(230, 10, 80 * Math.max(0, g.left) / NIGHT, 2);
+}
+
+addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat) act(); keys[e.code] = true; if (/^(Space|Arrow)/.test(e.code)) e.preventDefault(); });
+addEventListener("keyup", e => { keys[e.code] = false; });
+document.addEventListener("visibilitychange", () => Companion.paused(document.hidden));
+night(); tell("Arrow keys to walk, Space to light a lamp or fill the can at the barrel."); requestAnimationFrame(tick);
+</script>

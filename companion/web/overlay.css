@@ -8,6 +8,10 @@ body.dock #wrap { height: 100vh; }
 
 #bar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 12px; height: 36px; flex: none; }
 #bar .t { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bar .now { font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 12px; margin-right: 6px; font-size: 13px; color: var(--text2); white-space: nowrap; pointer-events: auto; }
+#bar .now span { display: inline-flex; align-items: center; gap: 5px; }
+#bar .now svg { width: 13px; height: 13px; color: var(--muted); }
+#bar .now b { font-weight: 500; color: var(--text); }
 body.free #bar { cursor: move; }
 #bar .ib { width: 26px; height: 26px; }
 

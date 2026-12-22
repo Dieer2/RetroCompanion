@@ -14,6 +14,7 @@ import ctypes
 import functools
 import json
 import os
+import socket
 import sys
 import threading
 import time
@@ -179,6 +180,8 @@ class LibraryApi:
         app = self._app
         p = app.sel
         types = ("%s ROM (%s)" % (p.system, ";".join("*" + e for e in p.rom_exts) or "*.*"), "All files (*.*)")
+        if p.kind != "retroarch":
+            types = ("Pages (*.html;*.htm)" if p.kind == "web" else "Programs (*.exe)", "All files (*.*)")
         got = self._shell.main.w.create_file_dialog(webview.FileDialog.OPEN, file_types=types)
         if not got:
             return False
@@ -188,6 +191,55 @@ class LibraryApi:
                 app.play()
             app.push()
             return ok
+
+    @locked
+    def game_form(self, pid=None, kind="exe", path=""):
+        return self._app.game_form(pid, kind, str(path or ""))
+
+    def browse_game(self, what, kind="exe"):
+        """A file for the "Add a game" page: what is file, program or picture."""
+        types = {"picture": ("Pictures (*.png;*.jpg;*.jpeg;*.webp)",), "program": ("Programs (*.exe)",)}.get(what) or {
+            "exe": ("Programs (*.exe;*.bat;*.cmd)",), "web": ("Pages (*.html;*.htm)",)}.get(kind, ())
+        got = self._shell.main.w.create_file_dialog(webview.FileDialog.OPEN, file_types=types + ("All files (*.*)",))
+        return (got[0] if isinstance(got, (list, tuple)) else got) if got else ""
+
+    @locked
+    def program_args(self, program):
+        from . import hosted
+        return hosted.args_for(str(program or ""))
+
+    @locked
+    def save_game(self, d):
+        err = self._app.save_game(d or {})
+        self._app.push()
+        return err
+
+    @locked
+    def remove_game(self, pid):
+        err = self._app.remove_game(pid)
+        self._app.push()
+        return err
+
+    @locked
+    def free_games(self):
+        return self._app.shelf.model()
+
+    @locked
+    def free_get(self, gid):
+        err = self._app.shelf_get(str(gid))
+        self._app.push()
+        return err
+
+    @locked
+    def free_stop(self, gid):
+        self._app.shelf.cancel(str(gid))
+        self._app.push()
+
+    def free_delete(self, gid):
+        err = self._app.shelf_delete(str(gid))
+        with self._app.lock:
+            self._app.push()
+        return err
 
     @locked
     def toggle_overlay(self):
@@ -362,7 +414,9 @@ class LibraryApi:
         """Links the page may open in the browser: only these."""
         from . import SUPPORT_URL, update
         app = self._app
-        url = {"support": SUPPORT_URL, "release": (app._update or {}).get("page") or update.PAGE,
+        if str(what).startswith("free:"):
+            what, free = "free", app.shelf.games.get(str(what)[5:]) or {}
+        url = {"free": free.get("source", "") if what == "free" else "", "support": SUPPORT_URL, "release": (app._update or {}).get("page") or update.PAGE,
                "privacy": "https://retro.dieergames.hu/privacy",
                "public": (app.account.server + "/p/" + app.account.s.get("page", "")) if app.account.s.get("page") else "",
                "moby": (app.store.game(app.sel.id).get("moby") or {}).get("url", "")}.get(what, "")
@@ -434,7 +488,13 @@ class Shell:
                                   width=1240, height=800, min_size=(960, 640), background_color=BG)
         self.main.w = w
         w.events.closed += lambda: app.quit()
-        webview.start(app.boot, http_server=True, debug=bool(os.environ.get("RC_DEBUG")))
+        # Not the private mode: what a page game saves in its page has to be there the next time. The library's own
+        # pages keep nothing there. The port is any free one, as in the private mode.
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        webview.start(app.boot, http_server=True, http_port=port, private_mode=False,
+                      storage_path=os.path.join(os.path.expanduser("~"), "RetroCompanion", "webview"), debug=bool(os.environ.get("RC_DEBUG")))
 
     def _window(self, title, name, api_of, geom, **kw):
         win = Win()
@@ -471,6 +531,18 @@ class Shell:
         win = self._window(title, "atlas.html", lambda win: AtlasApi(self.app, atlas, win),
                            (ax + (aw - w) // 2, ay + (ah - h) // 2, w, h), on_top=True, min_size=(720, 480))
         win.w.events.closed += lambda: self._locked(atlas.close)
+        return win
+
+    def game_window(self, title, url, geom, area):
+        """A game that runs in a page: an ordinary window with no way into the companion but the link (link.py)."""
+        ax, ay, aw, ah = area or (0, 0, 1920, 1040)
+        w, h = min(1280, aw), min(840, ah)
+        x, y, w, h = geom or (ax + (aw - w) // 2, ay + (ah - h) // 2, w, h)
+        win = Win()
+        win.w = webview.create_window(title, url=url, x=int(x), y=int(y), width=int(w), height=int(h),
+                                      background_color="#000000", min_size=(320, 240))
+        win.w.events.closed += lambda: setattr(win, "gone", True)
+        self.wins.append(win)
         return win
 
     def keep_on_top(self):

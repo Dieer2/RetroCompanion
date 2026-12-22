@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -24,8 +25,10 @@ from . import sharepic
 from . import sound
 from . import update
 from . import moby
+from . import hosted, shelf
 from .account import Account, AccountError
 from .achievements import Achievements
+from .link import PORT, Link
 from .merge import merge_into, snapshot
 from .news import NEWS
 from .overlay import Overlay
@@ -39,6 +42,8 @@ HOTKEYS = {0x27: "next", 0x25: "prev", 0x44: "done", 0x48: "hide", 0x41: "auto",
            0x4D: "map", 0x53: "self", 0x5A: "zoom", 0x43: "compact", 0x46: "atlas"}
 
 
+ADDED = "my_"                     # how the ids of games begin that the player added without a description
+ENTRY = ("kind", "title", "file", "program", "args", "picture", "publisher")     # what the library keeps of them
 RARITY_FROM = 5                   # how many players a game needs before "x % of players" means anything
 LOG_KEEP = 300                    # log lines kept per game (this computer only, not synced)
 HOTKEY_APPS = ("retroarch",)      # program names (lowercase, start of the file name) the hotkeys work in
@@ -78,14 +83,14 @@ def foreground_program():
         kernel32.CloseHandle(h)
 
 
-def hotkeys_wanted(overlay_open, program):
+def hotkeys_wanted(overlay_open, program, apps=HOTKEY_APPS):
     """The Ctrl+Shift keys are taken from the system only while they can mean something:
     an overlay is open and the emulator is the active window. Everywhere else they stay with
     the program the user is working in (Ctrl+Shift+S and friends keep working there)."""
-    return bool(overlay_open and program and program.startswith(HOTKEY_APPS))
+    return bool(overlay_open and program and program.startswith(tuple(apps)))
 
 
-def hotkey_thread(q, overlay_open, stop):
+def hotkey_thread(q, overlay_open, stop, apps=lambda: HOTKEY_APPS):
     """Global overlay hotkeys on Windows (Ctrl+Shift+key). Does nothing elsewhere.
     overlay_open: callable, True while an overlay window exists."""
     if sys.platform != "win32":
@@ -99,7 +104,7 @@ def hotkey_thread(q, overlay_open, stop):
         held = False
         msg = wintypes.MSG()
         while not stop.is_set():
-            want = hotkeys_wanted(overlay_open(), foreground_program() if overlay_open() else "")
+            want = hotkeys_wanted(overlay_open(), foreground_program() if overlay_open() else "", apps())
             if want and not held:
                 for i, vk in vks.items():
                     user32.RegisterHotKey(None, i, 0x0002 | 0x0004 | 0x4000, vk)   # CTRL | SHIFT | NOREPEAT
@@ -158,7 +163,28 @@ class App:
         self.port = port or int(os.environ.get("RETROARCH_PORT", ra.DEFAULT_PORT))
         self.host = os.environ.get("RETROARCH_HOST", "127.0.0.1")
         self.plugins, self.plugin_errors = load_plugins()
+        for e in self.store.settings.get("added") or ():     # the games the player put into the library
+            try:
+                p = hosted.HostedGame(e)
+                if p.id and all(p.id != q.id for q in self.plugins):
+                    self.plugins.append(p)
+            except Exception as exc:
+                self.plugin_errors.append("%s: %s" % (e.get("title") if isinstance(e, dict) else "?", exc))
+        from games.free import CATALOGUE
+        self.shelf = shelf.Shelf(CATALOGUE, changed=lambda gid, ok: self.q.put(("shelf", gid, ok)))
+        for gid in self.shelf.games:                         # the free games that are on this computer
+            if self.shelf.installed(gid) and all(gid != q.id for q in self.plugins):
+                self.plugins.append(hosted.HostedGame(self.shelf.hosted(gid)))
+                self.store.game(gid)["local"] = True
         self.by_id = {p.id: p for p in self.plugins}
+        for p in self.plugins:                                # where the program of a built-in game is
+            if p.kind != "retroarch" and p.counted and self.store.game(p.id).get("start"):
+                p.entry["file"] = self.store.game(p.id)["start"]
+                p.load()
+        self.link = Link(int(self.store.settings.get("link_port") or PORT))
+        self.runner = hosted.Runner(self.link)
+        self.started = 0.0          # when the last of them was started
+        self.cards = None           # shows the achievement cards of a game that is played without the overlay
         for p in self.plugins:                   # tables read earlier, or a ROM chosen before tables were read
             rom = self.store.game(p.id).get("rom")
             if p.wants_rom() and rom and os.path.isfile(rom):
@@ -168,7 +194,8 @@ class App:
                     pass
         self.progress = {p.id: Progress(p, self.store.game(p.id), self.mark_dirty) for p in self.plugins}
         self.ach = {p.id: Achievements(p, self.store.game(p.id), self.mark_dirty) for p in self.plugins}
-        self.profile = Profile(self.store.data["profile"], self.ach, self.store.save)
+        self.profile = Profile(self.store.data["profile"], {k: a for k, a in self.ach.items() if self.by_id[k].counted},
+                               self.store.save)
         self.profile.extra = [i for p in self.plugins for i in game_items(p)]
         T.apply(self.profile.theme())
         self.account = Account(self.store.settings)
@@ -218,7 +245,7 @@ class App:
     def boot(self):
         """Called once the windows can be made: the threads start here."""
         threading.Thread(target=self.net_loop, daemon=True).start()
-        threading.Thread(target=hotkey_thread, args=(self.q, lambda: self.overlay is not None, self.stop),
+        threading.Thread(target=hotkey_thread, args=(self.q, lambda: self.overlay is not None, self.stop, self.hotkey_apps),
                          daemon=True).start()
         threading.Thread(target=self.core_loop, daemon=True).start()
         if self.store.settings.get("update_check", True):
@@ -226,6 +253,13 @@ class App:
         self.later(1.5, self.sync)
         self.later(3.0, self.load_covers)
         self.later(3.5, lambda: self.net("rarity", "GET", "/api/rarity"))
+
+    def hotkey_apps(self):
+        """The programs the overlay's shortcuts work in: RetroArch, and the started game's own program."""
+        p = self.runner.plugin
+        path = {"exe": "file", "program": "program"}.get(p.kind if p else "")
+        name = os.path.basename(p.entry.get(path) or "").lower() if path else ""
+        return HOTKEY_APPS + ((name,) if name else ())
 
     def core_loop(self):
         while not self.stop.is_set():
@@ -254,7 +288,12 @@ class App:
         gid = rest.split("/")[0]
         url = ""
         try:
-            if kind == "box" and covers.path(gid):
+            if kind == "box" and getattr(self.by_id.get(gid), "picture", ""):
+                f = self.by_id[gid].picture
+                if os.path.getsize(f) <= 8 << 20:
+                    with open(f, "rb") as fh:
+                        url = data_url(fh.read(), hosted.PICTURES[os.path.splitext(f)[1].lower()])
+            elif kind == "box" and covers.path(gid):
                 with open(covers.path(gid), "rb") as fh:
                     url = data_url(fh.read())
             elif kind in ("snap", "title") and covers.art_path(gid, kind):
@@ -284,7 +323,9 @@ class App:
 
     def img_key(self, kind, gid):
         """A key that changes when the picture behind it changes."""
-        if kind == "box":
+        if getattr(self.by_id.get(gid), "picture", ""):
+            f = self.by_id[gid].picture if kind == "box" else ""
+        elif kind == "box":
             f = covers.path(gid) if self.store.settings.get("covers", True) else ""
         elif kind in ("snap", "title"):
             f = covers.art_path(gid, kind) if self.store.settings.get("covers", True) else ""
@@ -310,6 +351,8 @@ class App:
 
     def conn_text(self):
         st = self.status
+        if self.live_pid and self.by_id[self.live_pid].kind != "retroarch":
+            return "%s is %s" % (self.by_id[self.live_pid].title, (st or {}).get("state", "PLAYING").lower()), "pos"
         if st is None:
             return "RetroArch is not running, or its Network Commands are off", "muted"
         if st["state"] == "CONTENTLESS":
@@ -328,7 +371,8 @@ class App:
         for q in self.plugins:
             n = self.progress[q.id].done_count()
             games.append({"id": q.id, "title": q.title, "system": q.system, "accent": q.accent,
-                          "pct": round(100.0 * n / max(1, len(q.steps))), "finished": self.beaten(q.id) is not None,
+                          "pct": round(100.0 * n / max(1, len(q.steps))), "finished": self.beaten(q.id) is not None, "steps": len(q.steps),
+                          "played": fmt_time(self.store.game(q.id).get("playtime")),
                           "running": self.live_pid == q.id, "box": self.img_key("box", q.id)})
         conn, tone = self.conn_text()
         newest = saves["states"][0] if saves["states"] else None
@@ -371,11 +415,16 @@ class App:
             "" if info else "Game information comes from MobyGames. Add your MobyGames API key in Settings "
                             "and this page fills in by itself" if not (self.store.settings.get("moby_key") or "").strip()
             else "Nothing loaded yet"))
-        rom = gs.get("rom")
+        rom, own = gs.get("rom"), p.kind != "retroarch"
+        note = self.start_note(p) if own else p.data_status() or (
+            "ROM: " + rom if rom else "No ROM chosen yet, Play will ask for it. A game started in RetroArch by hand is detected too")
         into, span = pf.level_progress()
         acc = self.account.s
         b = p.banner()
+        free = self.shelf.games.get(p.id) if own and not self.is_added(p.id) else None
         return {
+            "fetch": {k: {"state": j["state"], "pct": min(100, int(100 * j["done"] / j["total"])) if j["total"] else 0, "error": j["error"]}
+                      for k, j in list(self.shelf.jobs.items())},
             "version": VERSION, "theme": pf.theme(), "conn": conn, "tone": tone, "games": games, "sel": p.id,
             "update": self._update["version"] if self._update else "",
             "profile": {"level": pf.level(), "title": pf.title(), "balance": pf.balance(), "earned": pf.earned(),
@@ -385,8 +434,9 @@ class App:
                         "avatar": self.avatar_key(), "frame": T.TROPHY.get(pf.choice("frame")) or ""},
             "page": {
                 "id": p.id, "title": p.title, "sub": " · ".join(str(x) for x in (p.system, p.year, p.publisher) if x),
-                "blurb": p.blurb, "accent": p.accent, "box": self.img_key("box", p.id),
-                "snap": self.img_key("snap", p.id), "titlepic": self.img_key("title", p.id),
+                "blurb": p.blurb, "accent": p.accent, "box": "" if free else self.img_key("box", p.id),
+                "free": free and {k: free.get(k) or "" for k in ("keys", "licence", "credit")},
+                "snap": self.img_key("box" if free else "snap", p.id), "titlepic": self.img_key("title", p.id),
                 "banner": ("banner/%s/%s" % (p.id, hashlib.sha1(repr(b["rows"][:3]).encode()).hexdigest()[:8])) if b else "",
                 "banner_y": (b or {}).get("y0", 0),
                 "running": self.live_pid == p.id, "overlay": self.overlay_pid == p.id,
@@ -397,13 +447,13 @@ class App:
                 "points": [ach.points(), ach.total_points()],
                 "playtime": fmt_time(gs.get("playtime")), "time_notes": self.time_notes(p.id),
                 "last": fmt_when(gs.get("last_played")),
-                "save": "None yet" if not newest else ("Auto save" if newest[0] == "auto" else "Slot %d" % newest[0]),
-                "save_notes": ([fmt_when(newest[1])] if newest else ["No save state of RetroArch"])
+                "save": (fmt_when(saves["battery"]) if saves["battery"] else "None yet") if own else "None yet" if not newest else ("Auto save" if newest[0] == "auto" else "Slot %d" % newest[0]),
+                "save_notes": [(gs.get("saved") or [""])[0] or ("reported by the game" if saves["battery"] else
+                               "Known only from games that report it")] if own else ([fmt_when(newest[1])] if newest else ["No save state of RetroArch"])
                 + (["in the game: %s" % fmt_when(saves["battery"])] if saves["battery"] else []),
                 "seen": gs.get("summary") or "",
                 "message": self.message.lstrip("!"), "error": self.message.startswith("!"),
-                "note": p.data_status() or ("ROM: " + rom if rom else "No ROM chosen yet, Play will ask for it. "
-                                                                       "A game started in RetroArch by hand is detected too"),
+                "note": note, "kind": p.kind, "added": self.is_added(p.id), "pin": p.counted,
                 "steps": steps, "cur": cur, "achs": achs, "about": about, "moby_note": moby_note,
                 "share": sharepic.available(),
             },
@@ -498,6 +548,8 @@ class App:
         if hit and now - hit[0] < 2.0:
             return hit[1]
         gs = self.store.game(pid)
+        if self.by_id[pid].kind != "retroarch":     # only the game itself can tell
+            return {"states": [], "battery": (gs.get("saved") or [None, None])[1]}
         rom = gs.get("rom") or ""
         st = self.status
         name = st["name"] if (st and self.live_pid == pid and st.get("name")) else os.path.splitext(os.path.basename(rom))[0]
@@ -538,7 +590,8 @@ class App:
                 lines.append(short)
             if found["battery"]:
                 lines.append("Last in-game save: %s" % fmt_when(found["battery"]))
-            self.overlay.set_info(lines, short or (lines[-1] if found["battery"] else ""))
+            self.overlay.set_info(lines, short or (lines[-1] if found["battery"] else ""),
+                                  fmt_time(gs.get("playtime")))
 
     def trophy_line(self):
         t = self.profile.trophies()
@@ -595,7 +648,9 @@ class App:
         """What the share picture says about a game, see sharepic.draw()."""
         gs, ach, pr, pf = self.store.game(p.id), self.ach[p.id], self.progress[p.id], self.profile
         b = self.beaten(p.id)
-        if b is None:
+        if b is None and not p.steps:
+            head = p.system
+        elif b is None:
             head = "Step %d of %d" % (min(len(p.steps), pr.current() + 1), len(p.steps))
         elif b.get("when"):
             lt = time.localtime(b["when"])
@@ -644,7 +699,9 @@ class App:
     # ------------------------------------------------------------------ profile and shop
     def milestones(self):
         pf = self.profile
-        return badges(milestone_figures(pf.earned(), pf.trophies(), self.store.data["games"]))
+        games = {gid: {"playtime": g.get("playtime", 0)} if g.get("local") else g
+                 for gid, g in self.store.data["games"].items() if isinstance(g, dict)}
+        return badges(milestone_figures(pf.earned(), pf.trophies(), games))
 
     def set_public(self, on):
         self.net("public", "POST", "/api/public", {"on": on})
@@ -885,7 +942,13 @@ class App:
             return
         self._sync_busy = True
         self._last_sync = time.time()
-        self.net("sync", "POST", "/api/sync", {"state": json.loads(json.dumps(snapshot(self.store.data)))})
+        self.net("sync", "POST", "/api/sync", {"state": json.loads(json.dumps(self.synced()))})
+
+    def synced(self):
+        """What goes to the server. The games the player added stay on this computer."""
+        s = snapshot(self.store.data)
+        s["games"] = {k: g for k, g in s["games"].items() if not self.store.game(k).get("local")}
+        return s
 
     def on_net(self, tag, res, err):
         if tag == "sync":
@@ -1006,6 +1069,12 @@ class App:
         self.message = ("!" if error else "") + text
 
     def set_rom(self, p, path):
+        if p.kind != "retroarch":
+            self.store.game(p.id)["start"] = p.entry["file"] = path
+            p.load()
+            self.store.save()
+            self.say("")
+            return True
         self.store.game(p.id)["rom"] = path
         self.store.save()
         err = self.prepare_game(p, path)
@@ -1027,11 +1096,16 @@ class App:
         return err
 
     def play(self):
-        """'' when RetroArch was started, 'rom' when a ROM has to be chosen first, else a message is set."""
+        """'' when the game was started, 'rom' when its file has to be chosen first, else a message is set."""
         p = self.sel
         if self.live_pid == p.id:
             self.say("%s is already running." % p.title)
             return ""
+        if self.runner.plugin is not None:
+            self.say("%s is still running. Close it first." % self.runner.plugin.title, error=True)
+            return ""
+        if p.kind != "retroarch":
+            return self.play_hosted(p)
         exe = self.store.settings.get("retroarch") or ra.find_install()
         if not exe or not os.path.isfile(exe):
             self.say("RetroArch was not found. Set its location in Settings.", error=True)
@@ -1060,6 +1134,173 @@ class App:
         self.say("Starting RetroArch with the %s core…" % name)
         return ""
 
+    # -- games that do not run in RetroArch ---------------------------------------------
+    def play_hosted(self, p):
+        p.load()                                    # its description may have changed since the start
+        have = lambda: {"earned": list(self.ach[p.id].unlocked), "steps": list(self.progress[p.id].auto)}
+        page = self.shell and (lambda title, url: self.shell.game_window(title, url, self.screen_plan(p)[0], ra.work_area()))
+        err = self.runner.start(p, have, page)
+        if err in ("file", "program") and self.is_free(p.id):
+            self.say("Some of its files are gone from this computer. Install it again under Free games.", error=True)
+            return ""
+        if err in ("file", "program"):
+            return "rom" if err == "file" else "edit"
+        self.dismissed, self.started = None, time.time()
+        self.say(err or "Starting %s" % p.title, error=bool(err))
+        return ""
+
+    def is_added(self, pid):
+        return any(e.get("id") == pid for e in self.store.settings.get("added") or ())
+
+    # -- the free games ------------------------------------------------------------------
+    def is_free(self, pid):
+        return pid in self.shelf.games and pid in self.by_id and not self.is_added(pid) and self.by_id[pid].kind != "retroarch"
+
+    def shelf_get(self, gid):
+        """Fetch a free game (or its newer version). '' or why not."""
+        if self.runner.plugin is not None and self.runner.plugin.id == gid:
+            return "Close the game first"
+        if gid in self.by_id and not self.is_free(gid):
+            return "A game with this name is already in the library"
+        return self.shelf.install(gid)
+
+    def shelf_delete(self, gid):
+        """Delete a free game's files. Its saves, play time and achievements stay. Called without the lock: a big game takes
+        a while, and the core keeps beating meanwhile."""
+        with self.lock:
+            if self.runner.plugin is not None and self.runner.plugin.id == gid:
+                return "Close the game first"
+        err = self.shelf.delete(gid)
+        with self.lock:
+            if not err and self.is_free(gid):
+                self._take_out(gid)
+        return err
+
+    def on_shelf(self, gid, ok):
+        """A download has ended."""
+        if not ok or not self.shelf.installed(gid):
+            return
+        p = hosted.HostedGame(self.shelf.hosted(gid))
+        if gid in self.by_id:
+            self.plugins[:] = [p if q.id == gid else q for q in self.plugins]
+            if self.sel.id == gid:
+                self.sel = p
+        else:
+            self.plugins.append(p)
+        self.store.game(gid)["local"] = True
+        self._put_in(p)
+
+    def _put_in(self, p):
+        self.by_id[p.id] = p
+        self.progress[p.id] = Progress(p, self.store.game(p.id), self.mark_dirty)
+        self.ach[p.id] = Achievements(p, self.store.game(p.id), self.mark_dirty)
+        self._images = {k: v for k, v in self._images.items() if k.split("/")[1:2] != [p.id]}
+        self.store.save()
+
+    def _take_out(self, pid):
+        if self.overlay_pid == pid:
+            self.overlay.action("quit")
+        self.plugins[:] = [p for p in self.plugins if p.id != pid]
+        for d in (self.by_id, self.progress, self.ach):
+            d.pop(pid, None)
+        if self.sel.id == pid:
+            self.sel = self.plugins[0]
+        self.store.save()
+
+    @staticmethod
+    def start_note(p):
+        """Where the game's file is, for its page."""
+        e, bad = p.entry, "".join("\n" + x for x in p.errors)
+        if not e.get("file"):
+            return "Not chosen yet, Play will ask for it" + bad
+        what = {"exe": "Program: ", "web": "Page: ", "program": "File: "}[p.kind] + e["file"]
+        if p.kind == "program":
+            what += "\nOpened with: " + (e.get("program") or "not chosen yet")
+        return what + bad
+
+    def game_form(self, pid=None, kind="exe", path=""):
+        """What the "Add a game" page starts from: the entry of a game that is there, or what a chosen file tells."""
+        if pid in self.by_id and self.is_added(pid):
+            p = self.by_id[pid]
+            return dict({k: p.entry.get(k) or "" for k in ENTRY}, id=pid, title=p.title, kind=p.kind, year=p.year or "",
+                        publisher=p.publisher, notes=p.errors, described=p.described)
+        d = dict.fromkeys(ENTRY, "")
+        d.update(id="", kind=kind if kind in hosted.KINDS else "exe", file=path, year="", notes=[], described=False)
+        if path and not hosted.HostedGame.is_address(path):
+            man, folder, d["notes"] = hosted.read(path)
+            name = os.path.splitext(os.path.basename(path))[0]
+            if name.lower() in ("index", "game", "start", "play", "main"):
+                name = os.path.basename(os.path.dirname(path)) or name
+            d["title"] = re.sub(r"[_\s]+", " ", name).strip()
+            if man:
+                d.update(described=True, title=man["title"], publisher=man["publisher"], year=man["year"] or "",
+                         kind=man["kind"] or d["kind"], file=hosted.inside(folder, man["start"]) or path)
+        return d
+
+    def save_game(self, d):
+        """Put a game into the library, or change one that the player put there. '' or what is missing."""
+        e = {k: str(d.get(k) or "").strip()[:500] for k in ENTRY}
+        old = str(d.get("id") or "")
+        web = hosted.HostedGame.is_address(e["file"])
+        if e["kind"] not in hosted.KINDS:
+            return "Choose how the game is started"
+        if not e["file"]:
+            return "Choose the game's file"
+        if web and (e["kind"] != "web" or not e["file"].lower().startswith("https://")):
+            return "Only a page can have an address, and it has to start with https://"
+        if not web and not os.path.isfile(e["file"]):
+            return "There is no such file: %s" % e["file"]
+        if e["kind"] == "program" and not os.path.isfile(e["program"]):
+            return "Choose the program that opens the game's file"
+        if e["picture"] and os.path.splitext(e["picture"])[1].lower() not in hosted.PICTURES:
+            return "The picture has to be a PNG, JPG or WebP file"
+        if not e["title"]:
+            return "Give the game a title"
+        year = str(d.get("year") or "").strip()
+        if year and not (year.isdigit() and 1940 <= int(year) <= 2100):
+            return "The year has to be a number such as 1977"
+        e["year"] = int(year) if year else None
+        added = self.store.settings.setdefault("added", [])
+        if old and not self.is_added(old):
+            return "This game is not one you added"
+        p = hosted.HostedGame(dict(e, id=old))
+        if not old:
+            pid = p.id if p.described and p.id else ADDED + hosted.slug(e["title"])
+            if p.described and p.id and p.id in self.by_id:
+                return "This game is already in the library, as %s" % self.by_id[p.id].title
+            n, base = 2, pid
+            while pid in self.by_id:
+                pid, n = "%s_%d" % (base, n), n + 1
+        else:
+            pid = old
+            if self.runner.plugin is not None and self.runner.plugin.id == pid:
+                return "Close the game first"
+        e["id"] = pid
+        p = hosted.HostedGame(e)
+        if old:
+            added[:] = [e if x.get("id") == old else x for x in added]
+            self.plugins[:] = [p if q.id == old else q for q in self.plugins]
+        else:
+            added.append(e)
+            self.plugins.append(p)
+        self.store.game(pid)["local"] = True        # added by the player: never sent to the server, also when it is gone
+        self._put_in(p)
+        self.sel = p
+        self.say("")
+        return ""
+
+    def remove_game(self, pid):
+        """Take a game the player added out of the library. Its files are not touched, and its play time and
+        achievements stay in the store, in case it comes back."""
+        if not self.is_added(pid):
+            return "This game cannot be removed"
+        if self.runner.plugin is not None and self.runner.plugin.id == pid:
+            return "Close the game first"
+        self.store.settings["added"] = [e for e in self.store.settings["added"] if e.get("id") != pid]
+        self._take_out(pid)
+        self.say("")
+        return ""
+
     def layout_choice(self):
         """docked: the game's window at the left, the modules beside it; window: the game over the work area, the
         modules over it; fullscreen: RetroArch as its own settings say."""
@@ -1071,6 +1312,8 @@ class App:
         """(the rectangle for RetroArch's window or None, the strip for the overlay modules or None)."""
         lay = self.layout_choice()
         area = ra.work_area()
+        if p.kind != "retroarch" and not (p.kind == "web" and p.talks and lay == "docked"):
+            return None, None                   # its window is its own business; the modules go over it
         if lay == "fullscreen" or not area:
             return None, None
         if lay == "docked":
@@ -1107,12 +1350,23 @@ class App:
             self.overlay.close()
         p = self.by_id[pid]
         ui = self.store.game(pid).setdefault("ui", {})
+        self.dismissed = pid                    # if it cannot be drawn, it is not tried again on every beat
         self.overlay = Overlay(self.shell, p, self.progress[pid], ui, self.mark_dirty, self.overlay_closed,
                                ach=self.ach[pid], modules=self.profile.modules(),
                                log=self.store.game(pid).setdefault("log", []),
                                look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")},
                                dock=self.screen_plan(p)[1], later=self.later, area=ra.work_area())
-        self.overlay_pid = pid
+        self.overlay_pid, self.dismissed = pid, None
+
+    def card(self, p):
+        """The achievement cards alone, for a game played without the overlay."""
+        if self.cards is None or self.cards.p is not p:
+            if self.cards is not None:
+                self.cards.close()
+            self.cards = Overlay(self.shell, p, self.progress[p.id], {}, self.mark_dirty, lambda: None,
+                                 ach=self.ach[p.id], later=self.later, area=ra.work_area(), cards=True,
+                                 look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")})
+        return self.cards
 
     def overlay_closed(self):
         self.dismissed = self.overlay_pid
@@ -1172,6 +1426,14 @@ class App:
         conn = ra.RetroArch(self.host, self.port)
         last = None
         while not self.stop.is_set():
+            own = self.runner.running()
+            if own is not None:
+                self.q.put(("frame", self.runner.status(), own.id, self.runner.snapshot(), ""))
+                self.stop.wait(own.poll_seconds)
+                continue
+            ended = self.runner.last()
+            if ended:                               # what it said just before it closed
+                self.q.put(("frame", {"state": "PAUSED", "name": ended[0].title, "crc": ""}, ended[0].id, ended[1], ""))
             st = conn.status()
             content = (st["name"], st["crc"]) if st and st["state"] != "CONTENTLESS" else None
             if content != last:
@@ -1181,6 +1443,7 @@ class App:
             plugin = next((p for p in self.plugins if p.matches(st)), None) if content else None
             if plugin is None and self.forced and (st is None or content):
                 plugin = self.by_id.get(self.forced)
+                plugin = plugin if plugin is not None and plugin.kind == "retroarch" else None
             if plugin is not None:
                 blocks, err = conn.read_blocks(plugin.memory)
                 self.q.put(("frame", st, plugin.id, blocks, err))
@@ -1201,11 +1464,23 @@ class App:
         self.status = st
         if pid is None:
             self.presence.set(None)
+            was = self.by_id.get(self.live_pid)
             self.live_pid, self.live_conn, self.dismissed = None, "offline", None
+            if was is not None and was.kind == "program" and not was.described and time.time() - self.started < 5:
+                self.say("%s closed right after it was started. It may not have found the game: check the file" % (
+                    os.path.splitext(os.path.basename(was.entry.get("program") or ""))[0] or was.title), error=True)
+            if was is not None and was.kind != "retroarch":     # its overlay goes with it
+                self.store.save()
+                if self.overlay and self.overlay_pid == was.id:
+                    self.overlay.close()
+                    self.overlay_closed()
+                    self.dismissed = None
             if self.overlay:
                 self.overlay.update("offline", None)
             return
-        p = self.by_id[pid]
+        p = self.by_id.get(pid)
+        if p is None:                                   # taken out of the library a moment ago
+            return
         state = None
         if blocks is None:
             conn = "offline" if st is None else "nocore"
@@ -1217,6 +1492,8 @@ class App:
             conn = "live" if state is not None else "nostate"
         self.live_pid = pid if (st is not None or blocks is not None) else None
         self.live_conn = conn
+        if p.kind != "retroarch" and self.message == "Starting %s" % p.title:       # it is there now
+            self.say("")
         if state is not None:
             gs = self.store.game(pid)
             log = gs.setdefault("log", [])              # what happened, for the overlay's log module
@@ -1235,6 +1512,12 @@ class App:
             except Exception:                           # a plugin bug must not stop the polling
                 pass
             self._prev[pid] = state
+            if p.kind != "retroarch":
+                if state.saved:
+                    gs["saved"] = list(state.saved)
+                if state.finished and not gs.get("beaten"):
+                    gs["beaten"] = {"time": gs.get("playtime", 0), "when": now}
+                    log.append([now, "Game finished in %s of play" % fmt_time(gs["beaten"]["time"])])
             dt = min(2.0, max(0.0, now - self.last_frame)) if st is None or st["state"] == "PLAYING" else 0.0
             gs["playtime"] = gs.get("playtime", 0) + dt
             ach = self.ach[pid]
@@ -1244,9 +1527,13 @@ class App:
                 self.later(0.5, self.sync)              # a new trophy goes to the server right away
                 if self.overlay and self.overlay_pid == pid:
                     self.overlay.toast(a, ach.count(), len(ach.items))
-                if self.store.settings.get("ra_msg", True):
+                elif p.kind != "retroarch" and self.shell is not None:
+                    self.card(p).toast(a, ach.count(), len(ach.items))
+                if p.kind != "retroarch":               # the rest is for RetroArch
+                    pass
+                elif self.store.settings.get("ra_msg", True):
                     self.tell_ra("SHOW_MSG Achievement unlocked: %s (+%d points)" % (a["title"], a["points"]))
-                if self.store.settings.get("ra_shot", False):       # after the pop-up has slid in
+                if p.kind == "retroarch" and self.store.settings.get("ra_shot", False):       # after the pop-up has slid in
                     self.later(1.2, lambda: self.tell_ra("SCREENSHOT"))
                 if self.sel.id == pid:
                     self.say("Achievement unlocked: %s (+%d points)" % (a["title"], a["points"]))
@@ -1256,11 +1543,12 @@ class App:
             if self.store.settings.get("discord", False):
                 if self._since[0] != pid:
                     self._since = (pid, now)
-                self.presence.set(p.title, "%s · step %d of %d" % (gs["summary"], pr.current() + 1, len(p.steps)),
+                self.presence.set(p.title, " · ".join(x for x in (gs["summary"], "step %d of %d" % (
+                    pr.current() + 1, len(p.steps)) if p.steps else "") if x) or p.system,
                                   self._since[1])
             self.dirty = True
         self.last_frame = now
-        if (self.overlay is None and conn in ("live", "nostate") and self.dismissed != pid
+        if (self.overlay is None and conn in ("live", "nostate") and self.dismissed != pid and p.talks
                 and self.store.settings.get("auto_overlay", True)):
             self.open_overlay(pid)
         if self.overlay and self.overlay_pid == pid:
@@ -1282,6 +1570,8 @@ class App:
                     self.on_update(*ev[1:])
                 elif ev[0] == "cover":
                     self._images = {k: v for k, v in self._images.items() if not k.split("/")[1:2] == [ev[1]]}
+                elif ev[0] == "shelf":
+                    self.on_shelf(*ev[1:])
                 elif ev[0] == "updl":
                     self.on_download(*ev[1:])
         except queue.Empty:
@@ -1308,12 +1598,13 @@ class App:
         if self.stop.is_set():
             return
         self.stop.set()
+        self.link.stop()
         if self.overlay:
             self.overlay.close()
         self.store.save()
         if self.account.signed_in and self._unsynced and not self._sync_busy:
             try:                                     # one last short try; the next start syncs anyway
-                self.account.call("POST", "/api/sync", {"state": snapshot(self.store.data)}, timeout=4)
+                self.account.call("POST", "/api/sync", {"state": self.synced()}, timeout=4)
             except Exception:
                 pass
         if self.shell is not None:

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Text adventure</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header><b id="place"></b><span id="score"></span>
+  <nav><button id="undo" title="Take back the last command (Ctrl+Z)">Undo</button><button id="saves">Saves</button>
+    <button id="restart">New game</button><button id="less" title="Smaller letters">A-</button><button id="more" title="Larger letters">A+</button></nav></header>
+<main id="out" tabindex="-1" aria-live="polite"></main>
+<form id="ask"><label for="line">&gt;</label><input id="line" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="What do you do?"></form>
+<aside id="box" hidden></aside>
+<script src="companion.js"></script>
+<script src="zmachine.js"></script>
+<script src="story.js"></script>
+<script src="page.js"></script>
+</body>
+</html>

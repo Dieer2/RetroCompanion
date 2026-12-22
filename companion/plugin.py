@@ -34,6 +34,9 @@ class GamePlugin:
     memory = ()           # (address, length, required) read every tick
     poll_seconds = 0.4
     steps = ()            # dicts: id, ch (chapter), title, lines; optional: rec, optional, soft, anchor
+    kind = "retroarch"    # how it is started; the others are in companion/hosted.py
+    counted = True        # its achievements count for the player's level and go to the server
+    talks = True          # it has something for the overlay to show
     final_step = ""       # id of the step whose completion means the game is beaten ("" = the last step)
 
     # -- data from the player's own copy -------------------------------------------

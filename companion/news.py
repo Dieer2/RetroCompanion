@@ -7,6 +7,17 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-22", title="Version 0.17", items=[
+        "Free games: 67 of them, installed with one click and deleted with another. Spacewar! of 1962, Colossal Cave, "
+        "Zork I to III, adventures such as Beneath a Steel Sky, NetHack, Freedoom, SuperTux, OpenTTD, homebrew for the "
+        "NES and the Game Boy, and arcade games of the seventies and eighties. Each comes from its maker's own address, "
+        "and your saves stay when you delete it",
+        "Add a game: any game on this computer can stand in the library beside the built-in ones. It can be a Windows "
+        "program, a file for ScummVM, DOSBox or another program, or a page made for the browser. Play time is counted",
+        "The overlay shows the play time of the game and the clock at its top",
+        "For people who make games: a developer kit for Godot 4, web pages and Python. A game made with it can show its "
+        "achievements, steps and notes in the overlay",
+    ]),
     dict(date="2026-12-22", title="Version 0.16", items=[
         "The violet look of the new website, now in the program too: the library, the overlay and the full map. It is "
         "the free theme every profile starts with. If you use another one, pick Violet in the shop of your profile",

@@ -1,0 +1,21 @@
+{
+  "id": "lamplighter_example",
+  "title": "The last lamplighter",
+  "kind": "web",
+  "start": "index.html",
+  "year": 2026,
+  "publisher": "DieerGames",
+  "blurb": "The example game of the developer kit: one street, nine lamps, and not enough oil for all of them.",
+  "accent": "#e9bf55",
+  "steps": [
+    {"id": "first", "chapter": "The street", "title": "Light the first lamp", "lines": ["Walk with the arrow keys. A lamp lights when you stand beside it and press Space."]},
+    {"id": "oil", "chapter": "The street", "title": "Fetch oil", "lines": ["Every lamp takes one measure and you carry four. The barrel stands at the left end of the street."]},
+    {"id": "all", "chapter": "The street", "title": "Light all nine before dawn", "lines": ["The wind puts out a lamp now and then. The night lasts ninety seconds."]}
+  ],
+  "achievements": [
+    {"id": "first_light", "group": "The street", "title": "First light", "text": "Light a lamp", "points": 5},
+    {"id": "all_nine", "group": "The street", "title": "The whole street", "text": "Have all nine lamps burning at once", "points": 25},
+    {"id": "thirty", "group": "The street", "title": "Steady hand", "text": "Light 30 lamps, over any number of nights", "points": 15, "count": 30},
+    {"id": "in_the_dark", "group": "The street", "title": "In the dark", "text": "Stand before a dead lamp with an empty can", "points": 5, "secret": true}
+  ]
+}

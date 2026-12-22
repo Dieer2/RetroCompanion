@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Spacewar!</title>
+<style>
+@font-face { font-family: "Roboto"; src: url(roboto-latin.woff2) format("woff2"); font-weight: 100 900; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: #07060d; color: #ddd8ea; font: 400 14px/1.5 Roboto, sans-serif; color-scheme: dark; }
+canvas { position: absolute; inset: 0 0 40px; margin: auto; border-radius: 50%; background: #000; width: min(100vw, calc(100vh - 40px)); height: min(100vw, calc(100vh - 40px)); }
+footer { position: absolute; inset: auto 0 0; height: 40px; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #161024; border-top: 1px solid #2a2140; }
+footer span { font-variant-numeric: tabular-nums; }
+footer div { margin-left: auto; display: flex; gap: 4px; }
+button { font: inherit; color: #9a92b0; background: none; border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+button:hover, button[aria-pressed=true] { color: #ddd8ea; background: #2a2140; }
+button:focus-visible { outline: 2px solid #b39bff; }
+aside { position: absolute; left: 16px; bottom: 56px; width: 392px; max-width: calc(100vw - 32px); max-height: calc(100vh - 72px); overflow-y: auto; background: #161024; border: 1px solid #2a2140; border-radius: 12px; padding: 16px; }
+aside h2 { margin: 0 0 8px; font-size: 15px; font-weight: 500; }
+aside p { margin: 0 0 12px; }
+aside table { border-collapse: collapse; width: 100%; margin-bottom: 12px; }
+aside td, aside th { text-align: left; font-weight: 400; padding: 4px 8px 4px 0; border-top: 1px solid #2a2140; }
+aside th { color: #9a92b0; border: 0; }
+aside label { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
+aside small { color: #9a92b0; display: block; font-size: 12px; }
+</style>
+</head>
+<body>
+<canvas id="tube" width="1024" height="1024"></canvas>
+<aside id="help" hidden>
+  <h2>Two ships, one star</h2>
+  <p>The star pulls everything towards it. Shoot the other ship, and do not fall in. In need, jump into hyperspace: the ship comes out somewhere else, and may blow up on the way.</p>
+  <table><tr><th></th><th>Wedge</th><th>Needle</th></tr>
+    <tr><td>Turn</td><td>A and D</td><td>Left and Right</td></tr>
+    <tr><td>Rocket</td><td>W</td><td>Up</td></tr>
+    <tr><td>Torpedo</td><td>S</td><td>Down</td></tr>
+    <tr><td>Hyperspace</td><td>Q</td><td>Right Shift</td></tr></table>
+  <h2>The sense switches of the machine</h2>
+  <div id="switches"></div>
+  <p style="margin-top:12px"><small>Spacewar! was conceived in 1961 by Martin Graetz, Stephen Russell, and Wayne Wiitanen. It was first realized on the PDP-1 in 1962 by Stephen Russell, Peter Samson, Dan Edwards, and Martin Graetz, together with Alan Kotok, Steve Piner, and Robert A Saunders. Spacewar! is in the public domain, but this credit paragraph must accompany all distributed versions of the program.</small>
+  <small>This is version 3.1 itself, the program of 1962, running on a PDP-1 written for this page.</small></p>
+</aside>
+<footer><span id="score"></span><div><button id="stop" aria-pressed="false">Pause</button><button id="again">New game</button><button id="keys" aria-pressed="false">Keys and switches</button></div></footer>
+<script src="companion.js"></script>
+<script src="pdp1.js"></script>
+<script src="spacewar.js"></script>
+</body>
+</html>

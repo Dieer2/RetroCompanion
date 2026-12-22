@@ -1,0 +1,27 @@
+@font-face { font-family: "Roboto"; src: url(roboto-latin.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Roboto Mono"; src: url(roboto-mono-latin.woff2) format("woff2"); font-weight: 100 700; }
+:root { --bg: #0b0814; --panel: #161024; --line: #2a2140; --text: #ddd8ea; --quiet: #9a92b0; --hi: #b39bff; --size: 17px; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 400 var(--size)/1.6 Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 8px 24px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; }
+header b { font-weight: 500; }
+header span { color: var(--quiet); font-variant-numeric: tabular-nums; }
+nav { margin-left: auto; display: flex; gap: 4px; }
+button { font: 400 14px/1 Roboto, sans-serif; color: var(--quiet); background: none; border: 0; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button:hover:not(:disabled) { color: var(--text); background: var(--line); }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--hi); outline-offset: 1px; }
+main { flex: 1; overflow-y: auto; padding: 24px max(24px, calc(50% - 21em)) 8px; outline: 0; user-select: text; }
+main p { margin: 0 0 .8em; white-space: pre-wrap; overflow-wrap: anywhere; }
+main .you { color: var(--hi); font-family: "Roboto Mono", monospace; font-size: .92em; }
+main .note { color: var(--quiet); font-size: .88em; }
+form { display: flex; align-items: center; gap: 8px; padding: 8px max(24px, calc(50% - 21em)) 24px; }
+form label { color: var(--hi); font-family: "Roboto Mono", monospace; }
+form input { flex: 1; font: 400 .95em/1.5 "Roboto Mono", monospace; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; outline-offset: -1px; }
+aside { position: fixed; right: 24px; top: 56px; width: 380px; max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: 14px; }
+aside h2 { margin: 0 0 4px; font-size: 15px; font-weight: 500; }
+aside p { margin: 0 0 12px; color: var(--quiet); }
+aside .row { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-top: 1px solid var(--line); }
+aside .row span { flex: 1; min-width: 0; }
+aside .row small { display: block; color: var(--quiet); }

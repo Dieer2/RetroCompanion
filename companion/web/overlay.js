@@ -146,6 +146,7 @@ function render(model) {
   document.body.classList.toggle("dock", model.dock);
   document.body.classList.toggle("free", !model.dock);
   const bar = `<div class="t ${model.dock ? "" : "pywebview-drag-region"}">${esc(model.title)}</div>
+    <div class="now">${model.played ? `<span title="Play time of this game">${icon("clock")}${esc(model.played)}</span>` : ""}<b title="Time of day">${esc(model.clock)}</b></div>
     ${tool("compact", "compact", "Compact or full size, all modules (C)")}
     ${tool(model.sound ? "sound" : "mute", "sound", model.sound ? "Achievement sound on" : "Achievement sound off")}
     ${tool("menu", "menu", "More")}${tool("close", "quit", "Close the overlay")}`;
