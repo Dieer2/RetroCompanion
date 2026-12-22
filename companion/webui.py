@@ -22,7 +22,7 @@ import webview
 from . import APP_NAME
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
-BG = "#0f1318"
+BG = "#0d0918"
 
 
 def page(name):

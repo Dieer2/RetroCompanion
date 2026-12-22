@@ -42,6 +42,7 @@ function tileCanvas(id) {
 // ---------------------------------------------------------------- data
 function set(p) {
   accent = p.accent || accent;
+  document.documentElement.dataset.theme = p.theme || "warm";
   setAccent(document.documentElement, accent);
   off = new Set(p.off);
   const d = p.data;

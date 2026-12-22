@@ -22,8 +22,8 @@ TITLES = ((1, "Squire"), (2, "Wanderer"), (3, "Adventurer"), (4, "Knight"), (5, 
           (7, "Hero"), (10, "Legend"))
 
 SHOP = [
-    dict(id="warm", kind="theme", title="Slate", price=0, level=1,
-         text="The standard look: cool slate, the game's pictures carry the colour"),
+    dict(id="warm", kind="theme", title="Violet", price=0, level=1,
+         text="The standard look: a violet night, the same as on the website"),
     dict(id="graphite", kind="theme", title="Graphite", price=150, level=1,
          text="Colour theme: neutral greys, no tint at all"),
     dict(id="ink", kind="theme", title="Ink", price=150, level=2,

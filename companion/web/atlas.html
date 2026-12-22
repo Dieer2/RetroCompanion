@@ -9,10 +9,10 @@
   #view { flex: 1; position: relative; overflow: hidden; cursor: grab; background: var(--deep); }
   #view.drag { cursor: grabbing; }
   #cv { position: absolute; left: 0; top: 0; image-rendering: pixelated; }
-  #tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; background: var(--card); border-radius: 8px; padding: 4px; box-shadow: var(--shadow); }
+  #tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line2); border-radius: 12px; padding: 4px; box-shadow: var(--shadow); }
   #side { width: 320px; flex: none; background: var(--card); display: flex; flex-direction: column; min-height: 0; }
   #det { padding: 20px 20px 12px; overflow-y: auto; flex: 1; min-height: 0; }
-  #det h2 { margin: 0; font-size: 18px; font-weight: 500; }
+  #det h2 { margin: 0; font-size: 26px; line-height: 1.15; font-weight: 300; letter-spacing: -0.015em; }
   #det .st { font-size: 12px; margin-top: 4px; font-family: "Roboto Mono", Consolas, monospace; }
   #det p { margin: 10px 0 0; color: var(--text2); font-size: 13px; line-height: 1.55; user-select: text; }
   #det .lnk { display: inline-block; margin-top: 12px; font-size: 13px; color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; cursor: pointer; }
@@ -20,9 +20,9 @@
   .sec h3 { margin: 0 0 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
   .flt { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
   .flt label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text2); cursor: pointer; padding: 2px 0; }
-  .flt input { accent-color: var(--text2); margin: 0; }
+  .flt input { accent-color: var(--hi); margin: 0; }
   #maps { max-height: 200px; overflow-y: auto; margin: 0 -8px; }
-  #maps div { padding: 4px 8px; border-radius: 5px; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+  #maps div { padding: 5px 8px; border-radius: 8px; font-size: 13px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
   #maps div:hover { background: var(--raised); }
   #maps div.on { background: var(--raised); color: var(--text); }
   #maps small { color: var(--muted); }

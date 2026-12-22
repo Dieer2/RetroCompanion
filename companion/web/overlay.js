@@ -133,6 +133,7 @@ function modHTML(m) {
 // ---------------------------------------------------------------- render
 function render(model) {
   M = model;
+  document.documentElement.dataset.theme = model.theme || "warm";
   document.body.style.setProperty("--fs", (model.fs * 1.4).toFixed(1) + "px");
   setAccent(document.documentElement, model.accent);
   const names = Object.keys(model.tips || {}).filter(n => n.length > 2).sort((a, b) => b.length - a.length);
@@ -211,6 +212,7 @@ new ResizeObserver(() => { if (M) layout(); }).observe($("#wrap"));
 function popup(card) {
   const el = $("#pop");
   if (!card) { el.hidden = true; el.innerHTML = ""; return; }
+  document.documentElement.dataset.theme = card.theme || "warm";
   el.hidden = false;
   el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
   el.innerHTML = `<div class="pc ${esc(card.style)}" style="--g:${esc(card.tint)}">

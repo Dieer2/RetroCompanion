@@ -1,5 +1,6 @@
 /* The overlay: modules in one column (free on the screen) or in one or two columns of the strip
-   beside the game (docked). Small type, quiet cards, the game's accent only on the current step. */
+   beside the game (docked). Small type, quiet cards, one pale violet for the current
+   step and the bars. No glow and nothing that moves by itself: every repaint over the game costs frames. */
 html, body { background: var(--deep); }
 body { font-size: var(--fs, 14px); line-height: 1.4; }
 #wrap { display: flex; flex-direction: column; }
@@ -15,7 +16,7 @@ body.dock #mods { flex: 1; min-height: 0; flex-direction: row; align-items: stre
 .col { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 body.dock .col { min-height: 0; }
 
-.mod { background: var(--card); border-radius: 8px; overflow: hidden; flex: none; display: flex; flex-direction: column; }
+.mod { background: var(--card); border-radius: 12px; overflow: hidden; flex: none; display: flex; flex-direction: column; }
 .mod.list { min-height: 0; }
 body.dock .mod.list:not(.collapsed):not(.compact) { flex: 1 1 0; min-height: 96px; }
 /* A docked column is as tall as the screen: long text modules give up room and scroll, so the ones
@@ -39,17 +40,17 @@ body.dock .mod.list .mb { max-height: none; flex: 1; }
 .r.meta { color: var(--muted); font-size: 0.86em; }
 .r.body { color: var(--text2); }
 .r.strong { color: var(--text); font-weight: 500; }
-.r.title { color: var(--text); font-weight: 500; font-size: 1.15em; line-height: 1.25; }
+.r.title { color: var(--text); font-weight: 500; font-size: 1.2em; line-height: 1.25; }
 .r.mono { font-family: "Roboto Mono", Consolas, monospace; font-size: 0.86em; color: var(--text); }
 .r.warn { color: var(--neg); }
 .r.link { color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; cursor: pointer; font-size: 0.86em; }
-.mod.guide .r.title { color: var(--accent-text); }
+.mod.guide .r.title { color: var(--hi); }
 .rbar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-.rbar > i { display: block; height: 100%; background: var(--text2); }
+.rbar > i { display: block; height: 100%; background: var(--hi); border-radius: 3px; }
 .gauge .rbar { height: 3px; margin-top: 3px; }
 .irow { display: grid; grid-template-columns: 20px 1fr; align-items: start; }
 .irow svg { margin-top: 2px; }
-canvas.map { display: block; image-rendering: pixelated; border-radius: 4px; max-width: 100%; }
+canvas.map { display: block; image-rendering: pixelated; border-radius: 8px; max-width: 100%; }
 .tipn { border-bottom: 1px dotted var(--muted); cursor: help; }
 
 /* compact form: one strip */
@@ -64,15 +65,15 @@ canvas.map { display: block; image-rendering: pixelated; border-radius: 4px; max
 #grip { position: fixed; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 body.dock #grip { display: none; }
 
-#tip { position: fixed; z-index: 5; max-width: 300px; background: var(--raised); color: var(--text); border-radius: 6px; padding: 8px 10px;
+#tip { position: fixed; z-index: 5; max-width: 300px; background: var(--raised); color: var(--text); border-radius: 10px; padding: 8px 10px;
   font-size: 13px; line-height: 1.45; box-shadow: var(--shadow); pointer-events: none; }
 #tip b { font-weight: 500; display: block; margin-bottom: 2px; }
 #tip div { color: var(--text2); }
 
-#menu { position: fixed; z-index: 6; background: var(--raised); border-radius: 8px; padding: 4px; box-shadow: var(--shadow); min-width: 220px; font-size: 13px; }
-#menu .mi { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 5px; cursor: pointer; color: var(--text2); }
+#menu { position: fixed; z-index: 6; background: var(--raised); border-radius: 12px; padding: 4px; box-shadow: var(--shadow); min-width: 220px; font-size: 13px; }
+#menu .mi { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; cursor: pointer; color: var(--text2); }
 #menu .mi:hover { background: var(--hover); color: var(--text); }
-#menu .mi .ck { width: 16px; color: var(--text); }
+#menu .mi .ck { width: 16px; color: var(--hi); }
 #menu hr { border: 0; border-top: 1px solid var(--line2); margin: 4px 6px; }
 
 /* the achievement pop-up */
@@ -81,13 +82,13 @@ body.popup { background: transparent; }
 body.popup #wrap, body.popup #grip { display: none; }
 body.popup #pop { inset: 0; }
 @keyframes slide { from { transform: translateY(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
-.pc { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; background: var(--raised); border-radius: 10px;
+.pc { display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; background: linear-gradient(color-mix(in srgb, var(--brand) 16%, var(--raised)), var(--raised)); border: 1px solid var(--line2); border-radius: 14px;
   padding: 14px 16px; box-shadow: var(--shadow); height: 100%; }
-.pc .b { width: 44px; height: 44px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+.pc .b { width: 44px; height: 44px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, var(--g) 20%, var(--card)); color: var(--g); }
 .pc .b svg { width: 24px; height: 24px; }
 .pc .k { font-size: 12px; color: var(--muted); }
-.pc .t { font-weight: 500; font-size: 15px; }
+.pc .t { font-weight: 500; font-size: 16px; }
 .pc .x { font-size: 13px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc .p { font-size: 15px; font-weight: 500; color: var(--g); }
 .pc.banner { grid-template-columns: 24px 1fr auto; padding: 10px 14px; }

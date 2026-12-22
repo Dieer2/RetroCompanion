@@ -28,6 +28,8 @@ player) is sent on every tick.
 """
 import json
 
+from . import theme as T
+
 
 def runs(path):
     """A route as the pieces that can be drawn: it breaks where one step is a jump (a travel door, or the
@@ -68,7 +70,7 @@ class Atlas:
         for mk in (mm for mp in maps.values() for mm in mp.get("marks", ())):
             if mk.get("goto") is not None:
                 mk["goto"] = str(mk["goto"])
-        return {"data": d, "off": self.cfg.get("off", ["zone"]), "accent": self.ov.p.accent, "fs": self.ov.fsize}
+        return {"data": d, "off": self.cfg.get("off", ["zone"]), "accent": self.ov.p.accent, "theme": T.NAME, "fs": self.ov.fsize}
 
     def push(self, full=False):
         if self.closed:

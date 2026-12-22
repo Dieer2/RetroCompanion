@@ -1,7 +1,8 @@
 /* Shared by every window: fonts, the colour themes (the same ramps as theme.py), buttons, icons.
 
-   The look: dark, cool and quiet, so the games' own pictures carry the colour. The game's accent
-   is the only bright colour, kept for its Play button and the step being played. Roboto for text,
+   The look is the website's: near-black violet surfaces, light large headings, one bright violet
+   (--brand) for Play and one pale one (--hi) for what is current. The bought themes have no violet:
+   there the game's accent does both. Roboto for text,
    Roboto Mono for figures; both are bundled (fonts/, SIL Open Font License), nothing is fetched. */
 
 @font-face { font-family: "Roboto"; font-style: normal; font-weight: 100 900; font-display: block;
@@ -18,9 +19,11 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 :root, [data-theme="warm"] {
-  --deep: #0b0e12; --page: #0f1318; --card: #161b22; --raised: #1f2630; --hover: #26303c;
-  --text: #e7edf3; --text2: #a9b4c0; --muted: #7d8996;
-  --line: rgba(231, 237, 243, 0.08); --line2: rgba(231, 237, 243, 0.14);
+  --deep: #08060f; --page: #0d0918; --card: #171226; --raised: #221a38; --hover: #2e2449;
+  --text: #f3f0fc; --text2: #b5adcb; --muted: #8d84a6;
+  --line: rgba(243, 240, 252, 0.08); --line2: rgba(243, 240, 252, 0.15);
+  --brand: #662dfd; --on-brand: #ffffff; --hi: #b39bff; --glow: #662dfd;
+  --ease: cubic-bezier(.2, .8, .2, 1);
   --pos: #4cc38a; --neg: #ef5b5b; --route: #7fd6e0; --ink: #0b0e12;
   --bronze: #c08a5a; --silver: #b9bdc4; --gold: #e3b84b; --platinum: #9fd6e0;
   --accent: #7fb2e5; --accent-text: #7fb2e5; --on-accent: #0b0e12;
@@ -31,17 +34,20 @@
   --deep: #0e0e0f; --page: #131314; --card: #1a1a1c; --raised: #242427; --hover: #2d2d31;
   --text: #ededed; --text2: #a8a8ad; --muted: #86868c;
   --line: rgba(237, 237, 237, 0.08); --line2: rgba(237, 237, 237, 0.14);
+  --brand: var(--accent); --on-brand: var(--on-accent); --hi: var(--accent-text); --glow: transparent;
 }
 [data-theme="ink"] {
   --deep: #070912; --page: #0a0d1a; --card: #111528; --raised: #1a2038; --hover: #222a48;
   --text: #eef0f8; --text2: #a6adc8; --muted: #7c84a3;
   --line: rgba(238, 240, 248, 0.08); --line2: rgba(238, 240, 248, 0.14);
+  --brand: var(--accent); --on-brand: var(--on-accent); --hi: var(--accent-text); --glow: transparent;
 }
 [data-theme="paper"] {
   --deep: #e9e6df; --page: #f4f2ed; --card: #fbfaf7; --raised: #e2ded5; --hover: #d8d3c8;
   --text: #1c1b19; --text2: #56524b; --muted: #7a756c;
   --line: rgba(28, 27, 25, 0.09); --line2: rgba(28, 27, 25, 0.16);
   --pos: #15803d; --neg: #c62828; --ink: #1c1b19;
+  --brand: var(--accent); --on-brand: var(--on-accent); --hi: var(--accent-text); --glow: transparent;
   --shadow: 0 12px 32px rgba(40, 30, 10, 0.18);
   color-scheme: light;
 }
@@ -72,22 +78,24 @@ svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor;
   stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 svg.i.fill { fill: currentColor; stroke: none; }
 
-/* buttons: one primary (the game's accent), the rest quiet */
+/* buttons: one primary, the rest quiet. The primary is built from one colour, --brand */
 .btn {
   display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px;
-  border: 0; border-radius: 6px; background: var(--raised); color: var(--text);
+  border: 0; border-radius: 10px; background: var(--raised); color: var(--text);
   font-weight: 500; font-size: 14px; white-space: nowrap; cursor: pointer;
-  transition: background 120ms ease-out, transform 120ms ease-out;
+  transition: background 160ms var(--ease), transform 160ms var(--ease), filter 160ms var(--ease);
 }
 .btn:hover { background: var(--hover); }
-.btn:active { transform: translateY(1px); }
+.btn:active { transform: scale(0.975); }
 .btn:disabled { opacity: 0.45; cursor: default; transform: none; }
-.btn.primary { background: var(--accent); color: var(--on-accent); }
-.btn.primary:hover { filter: brightness(1.08); }
+.btn.primary { color: var(--on-brand);
+  background: linear-gradient(color-mix(in oklab, var(--brand), #fff 13%), var(--brand) 60%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 10px 32px -8px var(--glow); }
+.btn.primary:hover { filter: brightness(1.12); }
 .btn.big { height: 44px; padding: 0 24px; font-size: 15px; }
 .btn.ghost { background: transparent; color: var(--text2); }
 .btn.ghost:hover { background: var(--raised); color: var(--text); }
-.btn.small { height: 28px; padding: 0 10px; font-size: 13px; border-radius: 5px; }
+.btn.small { height: 28px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
 .btn.danger { color: var(--neg); }
 .ib {
   display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
@@ -99,19 +107,21 @@ svg.i.fill { fill: currentColor; stroke: none; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field > span { font-size: 12px; color: var(--muted); }
 .input {
-  height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 6px;
+  height: 36px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 10px;
   background: var(--deep); color: var(--text); outline: none; user-select: text; min-width: 0;
 }
-.input:focus { border-color: var(--text2); }
+.input:focus { border-color: var(--hi); }
 textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.45; }
 .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 6px 0; }
-.check input { margin: 3px 0 0; accent-color: var(--text2); width: 15px; height: 15px; flex: none; }
+.check input { margin: 3px 0 0; accent-color: var(--hi); width: 15px; height: 15px; flex: none; }
 .check small { display: block; color: var(--muted); font-size: 12px; }
 
 .bar { height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; }
-.bar > i { display: block; height: 100%; background: var(--text2); border-radius: 2px; }
+.bar > i { display: block; height: 100%; background: var(--hi); border-radius: 2px; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; display: inline-block; }
 .dot.pos { background: var(--pos); } .dot.neg { background: var(--neg); } .dot.muted { background: var(--muted); }
+
+:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -177,7 +177,7 @@ class Overlay:
         a, count, total = self.toasts[0]
         g = grade(a["points"])
         card = {"title": a["title"], "text": a["text"], "points": a["points"], "grade": g, "tint": T.TROPHY[g],
-                "count": count, "total": total, "style": look.get("popup", "card")}
+                "count": count, "total": total, "theme": T.NAME, "style": look.get("popup", "card")}
         if self.dock and self.dock[2] >= 440:
             self.win.call("OV.popup", card)
         else:
@@ -476,7 +476,7 @@ class Overlay:
                          "list": name in LISTS})
         return {"fs": self.fsize, "dock": bool(self.dock), "cols": self.dock_cols(), "modules": mods,
                 "tips": self.tips, "sound": self.ui.get("sound", True), "title": self.p.title,
-                "accent": self.p.accent, "tracker": "tracker" in self.modules, "show": self.show,
+                "accent": self.p.accent, "theme": T.NAME, "tracker": "tracker" in self.modules, "show": self.show,
                 "width": self.width()}
 
     def render(self, force=False):

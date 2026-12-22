@@ -2,20 +2,20 @@
 names. The windows themselves are HTML (companion/web); their stylesheet, common.css, carries the
 same ramps as CSS variables, one block per theme. Change both together.
 
-Direction (2026-12, owner's choice "image-led library"): the game's own pictures carry the
-colour, the chrome stays a cool, quiet slate. One neutral ramp, three text roles, the game's
-accent only on Play and the current step, Roboto for text and Roboto Mono for figures.
+Direction (2026-12, owner's choice): the look of the website. A violet night: near-black violet
+surfaces, one bright violet for Play and what is current, light large headings, the game's own
+pictures for the rest of the colour. Roboto for text and Roboto Mono for figures.
 """
 
 # surfaces, darkest first
-DEEP = "#0b0e12"      # sidebar
-PAGE = "#0f1318"      # window background
-CARD = "#161b22"      # cards, overlay modules
-RAISED = "#1f2630"    # inputs, selected rows, secondary buttons
+DEEP = "#08060f"      # sidebar
+PAGE = "#0d0918"      # window background
+CARD = "#171226"      # cards, overlay modules
+RAISED = "#221a38"    # inputs, selected rows, secondary buttons
 # text roles
-TEXT = "#e7edf3"
-TEXT2 = "#a9b4c0"
-MUTED = "#7d8996"
+TEXT = "#f3f0fc"
+TEXT2 = "#b5adcb"
+MUTED = "#8d84a6"
 INK = "#0b0e12"       # text on the accent
 # meaning
 POS = "#4cc38a"
@@ -25,11 +25,12 @@ ROUTE = "#7fd6e0"     # the route line on maps
 TROPHY = {"bronze": "#c08a5a", "silver": "#b9bdc4", "gold": "#e3b84b", "platinum": "#9fd6e0"}
 
 LIGHT = False
+NAME = "warm"          # the theme in use, for the pages
 
 # Themes bought with trophy points in the profile. The ids stay (they are synced); "warm" is the free one.
 THEMES = {
-    "warm": dict(DEEP="#0b0e12", PAGE="#0f1318", CARD="#161b22", RAISED="#1f2630",
-                 TEXT="#e7edf3", TEXT2="#a9b4c0", MUTED="#7d8996", POS="#4cc38a", NEG="#ef5b5b", LIGHT=False),
+    "warm": dict(DEEP="#08060f", PAGE="#0d0918", CARD="#171226", RAISED="#221a38",
+                 TEXT="#f3f0fc", TEXT2="#b5adcb", MUTED="#8d84a6", POS="#4cc38a", NEG="#ef5b5b", LIGHT=False),
     "graphite": dict(DEEP="#0e0e0f", PAGE="#131314", CARD="#1a1a1c", RAISED="#242427",
                      TEXT="#ededed", TEXT2="#a8a8ad", MUTED="#86868c", POS="#4cc38a", NEG="#ef5b5b", LIGHT=False),
     "ink": dict(DEEP="#070912", PAGE="#0a0d1a", CARD="#111528", RAISED="#1a2038",
@@ -41,7 +42,8 @@ THEMES = {
 
 def apply(name):
     """Switch the ramp the Python side draws with (the share picture)."""
-    globals().update(THEMES.get(name) or THEMES["warm"])
+    name = name if name in THEMES else "warm"
+    globals().update(THEMES[name], NAME=name)
 
 
 def accent_text(accent):

@@ -13,6 +13,7 @@ const parts = {};             // part id -> the JSON it was drawn from
 const opened = new Set();     // walkthrough steps opened by hand
 const images = {};            // image key -> data URL (or a promise of one)
 let resetArmed = 0;
+let entered = null;           // the game whose page has come in
 let form = null;              // the account form on screen: {mode, email}
 
 // ---------------------------------------------------------------- pictures
@@ -84,6 +85,12 @@ function drawGame() {
   if (!$("#g-hero")) gameSkeleton();
   const P = M.page;
   setAccent($("#main"), P.accent);
+  if (entered !== P.id) {                       // another game: its page comes in once
+    entered = P.id;
+    const el = $("#main");
+    el.classList.remove("enter"); void el.offsetWidth; el.classList.add("enter");
+    setTimeout(() => { if (entered === P.id) el.classList.remove("enter"); }, 1100);
+  }
   part($("#g-hero"), {id: P.id, title: P.title, sub: P.sub, box: P.box, snap: P.snap, tp: P.titlepic, ban: P.banner,
                       run: P.running, ov: P.overlay, fin: P.finished, share: P.share}, d => {
     const art = d.snap || d.tp;
@@ -180,6 +187,7 @@ function drawAbout(d) {
 // ---------------------------------------------------------------- other pages
 async function openView(v) {
   view = v;
+  entered = null;
   forget("p-");
   drawSide();
   const main = $("#main");
