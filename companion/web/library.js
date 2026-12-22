@@ -335,7 +335,7 @@ function drawBoard(res) {
   if (!el) return;
   if (res.error) { el.innerHTML = `<h1>Leaderboard</h1><p class="neg">${esc(res.error)}</p>`; return; }
   const me = res.me;
-  el.innerHTML = `<h1>Leaderboard</h1><p class="lead">${res.total} players with trophies. Points come from achievements; the server counts them from what each player has unlocked.</p>
+  el.innerHTML = `<h1>Leaderboard</h1><p class="lead">${res.total} ${res.total === 1 ? "player" : "players"} with trophies. Points come from achievements; the server counts them from what each player has unlocked.</p>
     <table class="board">${res.players.map(p => {
       const tr = p.trophies || {};
       const t = ["platinum", "gold", "silver", "bronze"].filter(g => tr[g]).map(g => tr[g] + " " + g).join(" · ") || "no trophies";

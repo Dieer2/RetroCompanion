@@ -10,11 +10,13 @@ A page talks to Python through its window's api object (window.pywebview.api in 
 call takes the core's lock, so the core never sees two things at once. Python talks to a page with
 Win.call(), which waits until the page has said hello.
 """
+import ctypes
 import functools
 import json
 import os
 import sys
 import threading
+import time
 import webbrowser
 
 import webview
@@ -38,6 +40,38 @@ class Win:
         self.gone = False
         self.waiting = []
         self.lock = threading.Lock()
+        self.on_top = False
+        self.quiet = False              # never takes the focus: a RetroArch that loses it pauses the game
+
+    def handle(self):
+        """The window's handle on Windows, or None."""
+        try:
+            return self.w.native.Handle.ToInt64() if sys.platform == "win32" and not self.gone else None
+        except Exception:               # not made yet, or closing
+            return None
+
+    def give_back_focus(self, before):
+        """pywebview activates every window it makes. For the first seconds of a quiet one the focus goes
+        straight back to the window that had it."""
+        u = ctypes.windll.user32
+        end = time.time() + 3
+        while time.time() < end and not self.gone:
+            h = self.handle()
+            if h and u.GetForegroundWindow() == h:
+                u.SetForegroundWindow(ctypes.c_void_p(before))
+            time.sleep(0.01)
+
+    def keep_on_top(self):
+        """Ask again for "always on top" when the window has not got it. Windows can leave the request of a
+        window that opens while another program (RetroArch) is in front without effect and still report
+        success, and the overlay would then open behind the game (seen on Windows 11, 2026-12-22)."""
+        h = self.handle() if self.on_top else None
+        if not h:
+            return
+        u, hwnd = ctypes.windll.user32, ctypes.c_void_p(h)
+        if u.IsWindowVisible(hwnd) and not u.GetWindowLongW(hwnd, -20) & 0x8:              # WS_EX_TOPMOST
+            # HWND_TOPMOST; keep size and place, do not activate, do not wait for the window's thread
+            u.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, 0x1 | 0x2 | 0x10 | 0x200 | 0x4000)
 
     def call_raw(self, js):
         with self.lock:
@@ -76,11 +110,17 @@ class Win:
                 pass
 
     def show(self):
-        if self.w is not None and not self.gone:
+        h = self.handle() if self.quiet else None
+        if h:                           # pywebview's own show() activates the window
+            ctypes.windll.user32.ShowWindowAsync(ctypes.c_void_p(h), 4)                    # SW_SHOWNOACTIVATE
+        elif self.w is not None and not self.gone:
             self.w.show()
 
     def hide(self):
-        if self.w is not None and not self.gone:
+        h = self.handle() if self.quiet else None
+        if h:
+            ctypes.windll.user32.ShowWindowAsync(ctypes.c_void_p(h), 0)                    # SW_HIDE
+        elif self.w is not None and not self.gone:
             self.w.hide()
 
     def destroy(self):
@@ -400,10 +440,15 @@ class Shell:
         win = Win()
         api = api_of(win)
         x, y, w, h = (int(v) for v in geom)
+        win.quiet = kw.get("focus") is False
+        before = ctypes.windll.user32.GetForegroundWindow() if win.quiet and sys.platform == "win32" else 0
+        if before:
+            threading.Thread(target=win.give_back_focus, args=(before,), daemon=True).start()
         win.w = webview.create_window(title, url=page(name), js_api=api, x=x, y=y, width=w, height=h,
                                       background_color=BG, **kw)
         self.wins.append(win)
         win.geom = geom
+        win.on_top = bool(kw.get("on_top"))
         if kw.get("frameless"):         # taking the frame off made the window smaller by the frame (16 x 39 pixels)
             win.w.events.shown += lambda: win.place(win.geom)
         return win
@@ -427,6 +472,10 @@ class Shell:
                            (ax + (aw - w) // 2, ay + (ah - h) // 2, w, h), on_top=True, min_size=(720, 480))
         win.w.events.closed += lambda: self._locked(atlas.close)
         return win
+
+    def keep_on_top(self):
+        for win in list(self.wins):
+            win.keep_on_top()
 
     def _locked(self, fn, *a):
         with self.app.lock:

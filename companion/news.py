@@ -7,6 +7,15 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-22", title="Version 0.16", items=[
+        "The violet look of the new website, now in the program too: the library, the overlay and the full map. It is "
+        "the free theme every profile starts with. If you use another one, pick Violet in the shop of your profile",
+        "The theme you use now colours every window. Before, the overlay, the achievement card and the full map did not "
+        "follow it",
+        "An achievement no longer pauses the game when the overlay is over it. The card took the focus from RetroArch, "
+        "which then stopped until you clicked it",
+        "The overlay and the full map stay in front of the game. On some starts they could open behind it",
+    ]),
     dict(date="2026-12-21", title="Version 0.15.1", items=[
         "Play now really puts the overlay beside the game. In 0.15 it opened over the game unless the layout had "
         "been chosen in the settings",

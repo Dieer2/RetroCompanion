@@ -146,7 +146,7 @@ def pixels_png(rows, palette):
 
 LAYOUTS = {"docked": "Game at the left in a window as wide as its picture, the overlay beside it",
            "window": "Game in a borderless window over the screen, the overlay on top of it",
-           "fullscreen": "As RetroArch is set up (fullscreen: the overlay on top of it)"}
+           "fullscreen": "RetroArch keeps its own window or fullscreen, the overlay on top of it"}
 
 
 class App:
@@ -234,6 +234,8 @@ class App:
                     self.tick()
                 except Exception as exc:            # one bad beat must not stop the program
                     sys.stderr.write("tick: %r\n" % (exc,))
+            if self.shell is not None:
+                self.shell.keep_on_top()
             self.stop.wait(TICK)
 
     def later(self, secs, fn):

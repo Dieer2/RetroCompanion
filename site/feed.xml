@@ -7,6 +7,13 @@
   <description>New versions of Retro Companion, the free library for old games, with new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.16</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-22 Version 0.16</guid>
+    <pubDate>Tue, 22 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;The violet look of the new website, now in the program too: the library, the overlay and the full map. It is the free theme every profile starts with. If you use another one, pick Violet in the shop of your profile&lt;/li&gt;&lt;li&gt;The theme you use now colours every window. Before, the overlay, the achievement card and the full map did not follow it&lt;/li&gt;&lt;li&gt;An achievement no longer pauses the game when the overlay is over it. The card took the focus from RetroArch, which then stopped until you clicked it&lt;/li&gt;&lt;li&gt;The overlay and the full map stay in front of the game. On some starts they could open behind it&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.15.1</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-21 Version 0.15.1</guid>
