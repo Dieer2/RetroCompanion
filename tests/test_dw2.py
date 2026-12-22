@@ -7,7 +7,7 @@ from companion.overlay import Ctx
 from companion.plugin import Progress
 import games
 import games.dragon_warrior_2 as M
-from games.dw2 import data, state, steps, world
+from games.dw2 import data, state, steps, tips, world
 P = M.PLUGIN
 
 # the library: both games, and neither takes the other's name
@@ -108,6 +108,12 @@ none = [s["id"] for s in P.steps if s.get("goal") and s["goal"][1] not in world.
 assert none == []
 low = through(memory(level=3, poke={0x062D + 14: 3}))[2]
 assert any("Low HP" in w for w in low["warn"]) and low["party"][0][2] == "warn"
+v3, need = through(memory(level=3))[2], tips.book(P.d).T["levels"][state.HEROES[0]][3][1] - g.party[0].exp
+assert v3["stats"][0].startswith("Lv 3  ·  %s XP to Lv 4  ·  G " % "{:,}".format(need)) and v3["short"]["level"].endswith("XP to Lv 4"), v3["stats"]
+assert " Lv " not in v3["party"][0][0] and not any("XP to Lv" in x for x in v3["self"])       # said once, at the top
+v3 = through(memory(level=3, poke={0x063F: 0x84, 0x063F + 3: 20, 0x063F + 14: 20, 0x063F + 17: 1}))[2]
+assert v3["stats"][0].startswith("G ") and v3["stats"][1].startswith("Next level: AAAA %s XP  ·  " % "{:,}".format(need)), v3["stats"]
+assert len(v3["party"]) == 2 and all("  Lv " in x[0] for x in v3["party"])
 print("DW2 with the tables OK: route to Leftwyne %d steps" % path.steps)
 # Three Slimes, one is running away (seen on a real RetroArch, 2026-12-21): until its message is closed it still has its
 # place in the table, but it is off the count and out of its group.

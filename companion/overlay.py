@@ -401,16 +401,17 @@ class Overlay:
             short = ("trophy", first, [], None)
         out.append(("tracker", "Closest trophies", rows, None, short, ()))
 
-        rows = []
+        rows, stats = [], ""
         if g is not None and self.show["self"]:
-            rows = [R("strong", x) for x in (pv.get("stats"),) if x]
+            stats = pv.get("stats") or ()
+            rows = [R("strong", x, T.S1) for x in ([stats] if isinstance(stats, str) else stats) if x]
             rows += [R("gauge", x, T.S2 if rows or i else 0) for i, x in enumerate(pv.get("party", ()))]
             rows += [R("body", x) for x in (pv.get("gear"),) if x]
             rows += [R("meta", x, T.S2 if i == 0 else T.S1) for i, x in enumerate(pv.get("self", ()))]
             rows += [R("meta", x, T.S2 if i == 0 else T.S1) for i, x in enumerate(self.info)]
         out.append(("hero", pv.get("location", p.title), rows, None,
-                    ("heart", sh.get("stats") or pv.get("stats") or "",
-                     [R("meta", self.info_short, 0)] if self.info_short else [], None), ()))
+                    ("heart", sh.get("stats") or (stats if isinstance(stats, str) else "  ".join(stats)),
+                     [R(k, x, 0) for k, x in (("mono", sh.get("level")), ("meta", self.info_short)) if x], None), ()))
 
         b = pv.get("battle") if self.show["battle"] else None
         rows = []

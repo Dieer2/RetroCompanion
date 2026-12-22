@@ -1130,6 +1130,7 @@ class App:
         self.store.settings["ra_undo"] = undo
         self.store.settings["retroarch"] = exe
         self.store.save()
+        self.drop_overlay_of_another(p.id)
         self.forced, self.dismissed = p.id, None
         self.say("Starting RetroArch with the %s core…" % name)
         return ""
@@ -1145,6 +1146,8 @@ class App:
             return ""
         if err in ("file", "program"):
             return "rom" if err == "file" else "edit"
+        if not err:
+            self.drop_overlay_of_another(p.id)
         self.dismissed, self.started = None, time.time()
         self.say(err or "Starting %s" % p.title, error=bool(err))
         return ""
@@ -1357,6 +1360,12 @@ class App:
                                look=lambda: {"chime": self.profile.choice("chime"), "popup": self.profile.choice("popup")},
                                dock=self.screen_plan(p)[1], later=self.later, area=ra.work_area())
         self.overlay_pid, self.dismissed = pid, None
+
+    def drop_overlay_of_another(self, pid):
+        """The overlay of the game played before stays open after it; the next game needs the place for its own."""
+        if self.overlay and self.overlay_pid != pid:
+            self.overlay.close()
+            self.overlay_closed()
 
     def card(self, p):
         """The achievement cards alone, for a game played without the overlay."""

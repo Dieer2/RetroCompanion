@@ -109,7 +109,7 @@ class GamePlugin:
     def view(self, state, ctx):
         """Return a dict; every key is optional:
              location  str            header line
-             stats     str            main stat line
+             stats     str or [str]   the main figures, first in the module (level, what is missing to the next, gold)
              gear      str            secondary line
              self      [str]          'my stats' panel
              party     [(text, fraction, style)]   members of a party, each with a bar of its own;
@@ -119,7 +119,7 @@ class GamePlugin:
              warn      [str]
              notes     [str]          notes about the current place
              map       map spec, see companion/overlay.py MapView
-             short     {stats, nav}   one short line each, for the compact modules (optional;
+             short     {stats, level, nav}   one short line each, for the compact modules (optional;
                                       battle may carry its own "short")
              tips      {name: [str]}  what a named thing is (an item, a weapon, a spell): shown
                                       when the pointer rests on a line of the overlay that names it

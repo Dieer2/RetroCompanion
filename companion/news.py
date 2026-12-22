@@ -7,6 +7,14 @@ something on the website.
 """
 
 NEWS = [
+    dict(date="2026-12-22", title="Version 0.17.1", items=[
+        "No more slowdown in the first seconds of a game. On screens faster than 60 Hz the overlay could throw RetroArch "
+        "out of step, and the picture ran at about 50 frames a second. Play now makes RetroArch keep the exact pace of "
+        "the game, and puts your own setting back when you close it",
+        "Dragon Warrior I and II: your level, the experience missing to the next one and your gold are the first line of "
+        "the overlay's hero module",
+        "Starting another game closes the overlay of the one before and opens its own",
+    ]),
     dict(date="2026-12-22", title="Version 0.17", items=[
         "Free games: 67 of them, installed with one click and deleted with another. Spacewar! of 1962, Colossal Cave, "
         "Zork I to III, adventures such as Beneath a Steel Sky, NetHack, Freedoom, SuperTux, OpenTTD, homebrew for the "

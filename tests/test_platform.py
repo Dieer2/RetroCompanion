@@ -480,6 +480,14 @@ assert [DW.PRICE[n] for n in DW.WEAPONS[1:]] == [10, 60, 180, 560, 1500, 9800, 2
 for town, stock in DW.SHOPS.items():                                     # the shop lists agree with the town notes
     notes = " ".join(DW.LOC[DW.TARGET_MAP[town]])
     assert all("%s %d" % (n, DW.PRICE[n]) in notes for n in stock), town
+assert DW.stats_lines(G(level=5, exp=100, gold=1234, hp=9, maxhp=30, mp=0, maxmp=0)) == ["Lv 5  ·  120 XP to Lv 6  ·  G 1,234", "HP 9/30  ·  MP 0/0"]
+import tempfile as _tf
+from companion import retroarch as _ra
+assert _ra.pace_settings(144) == {"vrr_runloop_enable": "true"} and _ra.pace_settings(60) == _ra.pace_settings(0) == {}
+_c = os.path.join(_tf.mkdtemp(), "retroarch.cfg"); open(_c, "w").write('a = "1"\nvrr_runloop_enable = "true"\n')    # as RetroArch leaves it
+assert _ra.put_back({"cfg": _c, "ours": _ra.pace_settings(144), "before": {"vrr_runloop_enable": "false"}})
+assert open(_c).read() == 'a = "1"\nvrr_runloop_enable = "false"\n'
+assert "the highest level" in DW.stats_lines(G(level=30, exp=65535))[0]
 assert "tips" in P.view(None, Ctx(P.steps[0], 0, False)) and "You are wearing it" not in " ".join(DW.item_tips(None)["Club"])
 # the figures in the tips are the ones in the game's code (checked whenever the ROM is at hand)
 assert all(len(bytes.fromhex(hx)) >= 2 and 0xC000 <= a < 0x10000 for a, hx, _ in DW.CODE_FACTS)

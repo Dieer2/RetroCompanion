@@ -704,16 +704,28 @@ def bag_lines(g, D):
     return out
 
 
+def to_next(g, D):
+    """[(hero, "123 XP to Lv 8")] for everybody in the party; [] without the tables."""
+    B, out = book(D), []
+    for h, p in enumerate(g.party) if B else ():
+        if p.present:
+            rows = B.T["levels"][HEROES[h]]
+            out.append((p, "highest level" if p.level >= len(rows) else
+                        "%s XP to Lv %d" % ("{:,}".format(max(0, rows[p.level][1] - p.exp)), rows[p.level][0])))
+    return out
+
+
 def self_lines(g, D):
-    """Experience and what the next level brings, the spells with their MP, and what is at work now."""
+    """What the next level brings, the spells with their MP, and what is at work now."""
     B = book(D)
     if B is None or g is None:
         return []
     party, out, fighting = [(h, p) for h, p in enumerate(g.party) if p.present], [], bool(g.battle)
     for h, p in party:
-        rows, head = B.T["levels"][HEROES[h]], "%s Lv %d: %s" % (p.name, p.level, "" if p.alive else "dead, earns nothing. ")
+        rows = B.T["levels"][HEROES[h]]
+        if not p.alive:
+            out.append("%s is dead and earns no XP" % p.name)
         if p.level >= len(rows):
-            out.append(head + "the highest level")
             continue
         now, then = rows[p.level - 1], rows[p.level]
         new = {}
@@ -722,8 +734,10 @@ def self_lines(g, D):
                 new.setdefault(s["learn"][HEROES[h]], []).append(s["name"].upper())
         gain = ["%s +%d" % (w, b - a) for w, a, b in zip(("STR", "AGI", "HP", "MP"), now[2:], then[2:]) if b > a]
         gain += new.pop(then[0], [])
-        out.append("%s%d XP to Lv %d%s%s" % (head, max(0, then[1] - p.exp), then[0], ": " + ", ".join(gain) if gain else "",
-                                             ". %s at Lv %d" % (listed(new[min(new)]), min(new)) if new else ""))
+        later = "%s at Lv %d" % (listed(new[min(new)]), min(new)) if new else ""
+        if gain or later:
+            out.append("%s, %s" % (p.name, ". ".join(x for x in (
+                "Lv %d brings %s" % (then[0], ", ".join(gain)) if gain else "", later) if x)))
     for h, p in party:
         known = p.spells["battle"] + [n for n in p.spells["field"] if n not in p.spells["battle"]]
         if known:

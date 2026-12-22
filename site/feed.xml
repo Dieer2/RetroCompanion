@@ -7,6 +7,13 @@
   <description>New versions of Retro Companion, the free library for old games, with new games and new guides</description>
   <language>en</language>
   <item>
+    <title>Version 0.17.1</title>
+    <link>https://retro.dieergames.hu/news</link>
+    <guid isPermaLink="false">2026-12-22 Version 0.17.1</guid>
+    <pubDate>Tue, 22 Dec 2026 12:00:00 GMT</pubDate>
+    <description>&lt;ul&gt;&lt;li&gt;No more slowdown in the first seconds of a game. On screens faster than 60 Hz the overlay could throw RetroArch out of step, and the picture ran at about 50 frames a second. Play now makes RetroArch keep the exact pace of the game, and puts your own setting back when you close it&lt;/li&gt;&lt;li&gt;Dragon Warrior I and II: your level, the experience missing to the next one and your gold are the first line of the overlay&#x27;s hero module&lt;/li&gt;&lt;li&gt;Starting another game closes the overlay of the one before and opens its own&lt;/li&gt;&lt;/ul&gt;</description>
+  </item>
+  <item>
     <title>Version 0.17</title>
     <link>https://retro.dieergames.hu/news</link>
     <guid isPermaLink="false">2026-12-22 Version 0.17</guid>

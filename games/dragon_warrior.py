@@ -1110,11 +1110,16 @@ def describe(step, g):
     return "%s is %s" % (tgt[0], rel_tant(tgt[1], tgt[2]))
 
 
-def stats_line(g):
-    s = "Lv %d   HP %d/%d   MP %d/%d   G %d" % (g.level, g.hp, g.maxhp, g.mp, g.maxmp, g.gold)
-    if g.level < len(XP_TABLE):
-        s += "   next lv: %d XP" % max(0, XP_TABLE[g.level] - g.exp)
-    return s
+def next_level(g):
+    if g.level >= len(XP_TABLE):
+        return "the highest level"
+    return "%s XP to Lv %d" % ("{:,}".format(max(0, XP_TABLE[g.level] - g.exp)), g.level + 1)
+
+
+def stats_lines(g):
+    """What is looked at most, first: the level with what is missing to the next one, and the gold."""
+    return ["Lv %d  ·  %s  ·  G %s" % (g.level, next_level(g), "{:,}".format(g.gold)),
+            "HP %d/%d  ·  MP %d/%d" % (g.hp, g.maxhp, g.mp, g.maxmp)]
 
 
 def gear_line(g):
@@ -1758,8 +1763,8 @@ class DragonWarrior(GamePlugin):
         v = {"tips": item_tips(g)}
         loc = MAPS.get(g.map, "?")
         v["location"] = loc + ("  (%s)" % rel_tant(g.x, g.y) if g.map == 0x01 else "  (%d,%d)" % (g.x, g.y))
-        v["stats"], v["gear"], v["self"] = stats_line(g), gear_line(g), self_lines(g) + [self.run_line()]
-        v["short"] = {"stats": "Lv %d  HP %d/%d  MP %d/%d  G %d" % (g.level, g.hp, g.maxhp, g.mp, g.maxmp, g.gold)}
+        v["stats"], v["gear"], v["self"] = stats_lines(g), gear_line(g), self_lines(g) + [self.run_line()]
+        v["short"] = {"stats": "Lv %d  HP %d/%d  MP %d/%d  G %d" % (g.level, g.hp, g.maxhp, g.mp, g.maxmp, g.gold), "level": next_level(g)}
         if g.in_battle:
             if not self._fight or self._fight[0] != g.en_id or g.en_hp > self._fight[1]:
                 self._fight = (g.en_id, g.en_hp)

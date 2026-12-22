@@ -306,12 +306,20 @@ class DragonWarrior2(GamePlugin):
         place = MAPS.get(g.map, "?")
         v = {"location": "%s  (%s)" % (place, W.near(g.x, g.y) if W and g.map == WORLD else "%d,%d" % (g.x, g.y))}
         crests = bin(g.crests).count("1")
-        v["stats"] = "G %s%s" % ("{:,}".format(g.gold), "  ·  %d of 5 crests" % crests if crests else "")
-        v["party"] = [self._gauge(p) for p in here]
+        # what is looked at most, first: the level with what is missing to the next one, and the gold
+        gold = "G %s%s" % ("{:,}".format(g.gold), "  ·  %d of 5 crests" % crests if crests else "")
+        alone, togo = len(here) == 1, tips.to_next(g, D)
+        if alone:
+            level = "  ·  ".join(["Lv %d" % here[0].level] + [t for _, t in togo])
+            v["stats"] = [level + "  ·  " + gold]
+        else:
+            level = "Next level: " + "  ·  ".join("%s %s" % (p.name, t.split(" to ")[0]) for p, t in togo) if togo else ""
+            v["stats"] = [gold, level]
+        v["party"] = [self._gauge(p, not alone) for p in here]
         v["gear"] = tips.gear_line(g, D)
         extra = [] if g.battle else tips.better_gear(g, D, 3) + tips.bag_lines(g, D)      # nobody shops in a battle
         v["self"] = tips.self_lines(g, D) + extra + [x for x in (self._run,) if x]
-        v["short"] = {"stats": "  ".join("%s %d/%d" % (p.name[:4], p.hp, p.maxhp) for p in here) + "  G %d" % g.gold}
+        v["short"] = {"stats": "  ".join("%s %d/%d" % (p.name[:4], p.hp, p.maxhp) for p in here) + "  G %d" % g.gold, "level": level}
         v["tips"] = dict(tips.item_tips(g, D))
         if g.battle:
             v["battle"] = battle.view(g, D, self._fight)
@@ -364,9 +372,9 @@ class DragonWarrior2(GamePlugin):
         return v
 
     @staticmethod
-    def _gauge(p):
+    def _gauge(p, level=True):
         """One hero: a line with his figures and how full his HP are."""
-        text = "%s  Lv %d  HP %d/%d" % (p.name, p.level, p.hp, p.maxhp) + ("  MP %d/%d" % (p.mp, p.maxmp) if p.maxmp else "")
+        text = "%s%s  HP %d/%d" % (p.name, "  Lv %d" % p.level if level else "", p.hp, p.maxhp) + ("  MP %d/%d" % (p.mp, p.maxmp) if p.maxmp else "")
         bad = [w for on, w in ((p.dead, "fallen"), (p.poisoned, "poisoned"), (p.asleep, "asleep"),
                                (p.silenced, "silenced"), (p.surrounded, "surrounded")) if on]
         frac = p.hp / float(max(1, p.maxhp))

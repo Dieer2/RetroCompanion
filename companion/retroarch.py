@@ -269,6 +269,31 @@ def dock_split(area, aspect, min_strip=500):
     return (x, y, gw, h), (x + gw, y, w - gw, h)
 
 
+def refresh_rate():
+    """How often the main screen is redrawn each second; 0 when unknown."""
+    if sys.platform != "win32":
+        return 0
+    import ctypes
+    try:
+        u, g = ctypes.windll.user32, ctypes.windll.gdi32
+        u.GetDC.restype, u.GetDC.argtypes = ctypes.c_void_p, [ctypes.c_void_p]
+        g.GetDeviceCaps.argtypes, u.ReleaseDC.argtypes = [ctypes.c_void_p, ctypes.c_int], [ctypes.c_void_p, ctypes.c_void_p]
+        dc = u.GetDC(None)
+        rate = g.GetDeviceCaps(dc, 116)                                     # VREFRESH; 0 and 1 mean "the default"
+        u.ReleaseDC(None, dc)
+        return rate if rate > 1 else 0
+    except (AttributeError, OSError):
+        return 0
+
+
+def pace_settings(rate):
+    """On a screen faster than 60 Hz RetroArch keeps the time itself ("Sync to exact content framerate"). When it waits
+    for the screen instead, a second window beside the game can throw it into a rhythm where each picture waits one
+    redraw too long: on a 144 Hz screen the first seconds of a game with the overlay ran at 48-56 pictures a second.
+    Measured on the screen itself, 2026-12-22: 17-39% of the pictures came late before, none after."""
+    return {"vrr_runloop_enable": "true"} if rate > 65 else {}
+
+
 def window_settings(area):
     """RetroArch in a borderless window over the work area. Over a fullscreen RetroArch every change of an
     overlay window made Windows switch between drawing the game directly and composing the screen, and the
@@ -357,6 +382,7 @@ def launch(exe, core_path, rom, port=DEFAULT_PORT, window=None):
     settings = {"network_cmd_enable": "true", "network_cmd_port": str(port)}
     if window:
         settings.update(window_settings(window))
+        settings.update(pace_settings(refresh_rate()))
     extra = os.path.join(os.path.expanduser("~"), ".retro_companion_retroarch.cfg")
     with open(extra, "w", encoding="utf-8") as fh:
         fh.write("".join('%s = "%s"\n' % kv for kv in settings.items()))
